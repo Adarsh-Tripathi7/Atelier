@@ -1,5 +1,7 @@
 import type {
   BootstrapPayload,
+  IsolatedClientPayload,
+  IsolatedVendorPayload,
   PortalMode,
   PriceHistoryEntry,
   ProjectBundle,
@@ -8,6 +10,7 @@ import type {
 } from './types';
 import {
   localApproveClientPortal,
+  localApproveIsolatedClientPortal,
   localBootstrap,
   localCopyPastePackage,
   localCreateClientPortal,
@@ -15,10 +18,14 @@ import {
   localCreateProject,
   localCreateRfq,
   localCreateUser,
+  localCreateVendorToken,
   localDownloadBoqTemplate,
   localDownloadRfqExcel,
   localFetchPriceHistory,
+  localGetIsolatedClientPortal,
+  localGetIsolatedVendorPortal,
   localGetProject,
+  localLogin,
   localRevalidateBoq,
   localSelectVendors,
   localSignup,
@@ -91,7 +98,7 @@ export async function signupWorkspace(payload: {
   password: string;
   plan_id: string;
   portal_mode: PortalMode;
-}): Promise<BootstrapPayload> {
+}): Promise<{ user: User; bootstrap: BootstrapPayload; token?: string }> {
   if (!(await isBackendAvailable())) {
     return localSignup(payload);
   }
@@ -100,8 +107,79 @@ export async function signupWorkspace(payload: {
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
   });
-  const data = await handleJson<{ token: string; bootstrap: BootstrapPayload }>(res);
-  return data.bootstrap;
+  return handleJson<{ token: string; user: User; bootstrap: BootstrapPayload }>(res);
+}
+
+export async function loginWorkspace(
+  email: string,
+  password: string,
+): Promise<{ user: User; bootstrap: BootstrapPayload; token?: string }> {
+  if (!(await isBackendAvailable())) {
+    return localLogin(email, password);
+  }
+  const res = await fetch(`${BASE}/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email, password }),
+  });
+  return handleJson<{ token: string; user: User; bootstrap: BootstrapPayload }>(res);
+}
+
+export async function fetchIsolatedClientPortal(
+  slug: string,
+  token: string,
+): Promise<IsolatedClientPayload> {
+  if (!(await isBackendAvailable())) {
+    return localGetIsolatedClientPortal(slug, token);
+  }
+  const res = await fetch(
+    `${BASE}/client-portal/${encodeURIComponent(slug)}?token=${encodeURIComponent(token)}`,
+  );
+  return handleJson<IsolatedClientPayload>(res);
+}
+
+export async function approveIsolatedClientPortal(
+  slug: string,
+  token: string,
+  note: string,
+): Promise<IsolatedClientPayload> {
+  if (!(await isBackendAvailable())) {
+    return localApproveIsolatedClientPortal(slug, token, note);
+  }
+  const res = await fetch(`${BASE}/client-portal/${encodeURIComponent(slug)}/approve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, note }),
+  });
+  return handleJson<IsolatedClientPayload>(res);
+}
+
+export async function createVendorMagicLink(
+  rfqId: string,
+  vendorId: string,
+  channel: 'Email' | 'WhatsApp' = 'Email',
+): Promise<{ vendor_magic_token: string; mode: string }> {
+  if (!(await isBackendAvailable())) {
+    return {
+      vendor_magic_token: localCreateVendorToken(rfqId, vendorId),
+      mode: 'browser_static_link',
+    };
+  }
+  const res = await fetch(`${BASE}/rfqs/${encodeURIComponent(rfqId)}/dispatch`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ vendor_id: vendorId, channel }),
+  });
+  const data = await handleJson<{ dispatch: { mode: string }; vendor_magic_token: string }>(res);
+  return { vendor_magic_token: data.vendor_magic_token, mode: data.dispatch.mode };
+}
+
+export async function fetchIsolatedVendorPortal(token: string): Promise<IsolatedVendorPayload> {
+  if (!(await isBackendAvailable())) {
+    return localGetIsolatedVendorPortal(token);
+  }
+  const res = await fetch(`${BASE}/vendor-link/${encodeURIComponent(token)}`);
+  return handleJson<IsolatedVendorPayload>(res);
 }
 
 export async function updateSubscription(

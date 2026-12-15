@@ -6,6 +6,8 @@ import type {
   BootstrapPayload,
   ClientPortal,
   ErrorReportItem,
+  IsolatedClientPayload,
+  IsolatedVendorPayload,
   Organization,
   Package,
   PlanSpec,
@@ -408,7 +410,7 @@ export function localSignup(payload: {
   email: string;
   plan_id: string;
   portal_mode: PortalMode;
-}): BootstrapPayload {
+}): { user: User; bootstrap: BootstrapPayload } {
   const state = loadState();
   const oid = uid('org');
   const plan = getPlanSpec(payload.plan_id);
@@ -431,7 +433,7 @@ export function localSignup(payload: {
 
   const adminId = uid('u');
   const initials = payload.admin_name.trim().split(/\s+/).map((p) => p[0]?.toUpperCase() || '').join('').slice(0, 2) || 'AD';
-  state.users.push({
+  const adminUser: User = {
     id: adminId,
     org_id: oid,
     name: payload.admin_name.trim(),
@@ -441,7 +443,8 @@ export function localSignup(payload: {
     company: payload.org_name.trim(),
     avatar_initials: initials,
     created_at: created,
-  });
+  };
+  state.users.push(adminUser);
 
   const pid = uid('proj');
   state.projects.push({
@@ -459,7 +462,92 @@ export function localSignup(payload: {
 
   addAudit(state, oid, payload.admin_name.trim(), 'workspace_signup', `Subscribed to ${plan.name} (${effectiveMode}).`);
   saveState(state);
-  return localBootstrap(oid, pid);
+  return { user: adminUser, bootstrap: localBootstrap(oid, pid) };
+}
+
+export function localLogin(email: string, password: string): { user: User; bootstrap: BootstrapPayload } {
+  const state = loadState();
+  const found = state.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+  if (!found || found.role === 'Vendor') {
+    throw new Error('Invalid email or password.');
+  }
+  if (password !== 'atelier2026' && password.length < 4) {
+    throw new Error('Invalid email or password.');
+  }
+  return { user: found, bootstrap: localBootstrap(found.org_id) };
+}
+
+export function localGetIsolatedClientPortal(slug: string, token: string): IsolatedClientPayload {
+  const state = loadState();
+  const cp = state.client_portals.find((c) => c.portal_slug === slug);
+  if (!cp || !token || cp.access_token !== token) {
+    throw new Error('Invalid or expired Client Portal link.');
+  }
+  const org = state.organizations.find((o) => o.id === cp.org_id)!;
+  const bundle = buildBundle(state, cp.project_id);
+  if (!cp.show_vendor_names) {
+    bundle.rfqs.forEach((r) => {
+      r.quotes.forEach((q, idx) => {
+        q.vendor_name = `Shortlisted Bidder #${idx + 1}`;
+      });
+    });
+    bundle.selections.forEach((s) => {
+      s.vendor_name = 'Approved Trade Partner';
+    });
+  }
+  return { portal: cp, organization: org, bundle };
+}
+
+export function localApproveIsolatedClientPortal(slug: string, token: string, note: string): IsolatedClientPayload {
+  const state = loadState();
+  const cp = state.client_portals.find((c) => c.portal_slug === slug);
+  if (!cp || cp.access_token !== token) {
+    throw new Error('Invalid Client Portal approval token.');
+  }
+  cp.client_approved_at = nowIso();
+  cp.client_approval_note = note.trim();
+  addAudit(state, cp.org_id, cp.client_name, 'client_approved', `Client signed off selection via Single-Client Portal (${slug}).`);
+  saveState(state);
+  return localGetIsolatedClientPortal(slug, token);
+}
+
+export function localCreateVendorToken(rfqId: string, vendorId: string): string {
+  const raw = JSON.stringify({ rfq_id: rfqId, vendor_id: vendorId });
+  return btoa(raw).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+export function localGetIsolatedVendorPortal(token: string): IsolatedVendorPayload {
+  let rfqId = '';
+  let vendorId = '';
+  try {
+    const pad = token.replace(/-/g, '+').replace(/_/g, '/');
+    const parsed = JSON.parse(atob(pad)) as { rfq_id: string; vendor_id: string };
+    rfqId = parsed.rfq_id;
+    vendorId = parsed.vendor_id;
+  } catch {
+    throw new Error('Invalid or corrupted vendor invite link.');
+  }
+  const state = loadState();
+  const rfq = state.rfqs.find((r) => r.id === rfqId);
+  const vendor = state.users.find((u) => u.id === vendorId);
+  if (!rfq || !vendor) {
+    throw new Error('Vendor RFQ invitation not found.');
+  }
+  const org = state.organizations.find((o) => o.id === rfq.org_id)!;
+  const bundle = buildBundle(state, rfq.project_id);
+  bundle.rfqs = bundle.rfqs
+    .filter((r) => r.id === rfq.id)
+    .map((r) => ({
+      ...r,
+      quotes: r.quotes.filter((q) => q.vendor_id === vendor.id),
+    }));
+  bundle.selections = [];
+  return {
+    rfq_code: rfq.rfq_code,
+    organization: { id: org.id, name: org.name, slug: org.slug, brand_color: org.brand_color },
+    vendor,
+    bundle,
+  };
 }
 
 export function localUpdateSubscription(

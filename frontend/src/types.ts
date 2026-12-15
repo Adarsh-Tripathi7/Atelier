@@ -240,3 +240,23 @@ export interface BootstrapPayload {
   active_project: ProjectBundle | null;
   price_history: PriceHistoryEntry[];
 }
+
+export interface AuthSession {
+  mode: 'super_admin' | 'tenant';
+  user: User;
+  org_id: string;
+  token?: string;
+}
+
+export interface IsolatedClientPayload {
+  portal: ClientPortal;
+  organization: Organization;
+  bundle: ProjectBundle;
+}
+
+export interface IsolatedVendorPayload {
+  rfq_code: string;
+  organization: Pick<Organization, 'id' | 'name' | 'slug' | 'brand_color'>;
+  vendor: User;
+  bundle: ProjectBundle;
+}

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Building,
@@ -7,6 +7,8 @@ import {
   CreditCard,
   FileSpreadsheet,
   History,
+  Lock,
+  LogOut,
   MessageSquare,
   Scale,
   ShieldCheck,
@@ -17,6 +19,8 @@ import {
   createProject,
   createUser,
   fetchBootstrap,
+  fetchIsolatedClientPortal,
+  fetchIsolatedVendorPortal,
   fetchPriceHistory,
   fetchProject,
   getEngineLabel,
@@ -24,14 +28,19 @@ import {
   signupWorkspace,
 } from './api';
 import type {
+  AuthSession,
   BoqRoute,
   BootstrapPayload,
   ClientPortal,
+  IsolatedClientPayload,
+  IsolatedVendorPayload,
   PortalMode,
   PriceHistoryEntry,
   ProjectBundle,
+  UserRole,
   WorkspaceTab,
 } from './types';
+import { AuthGate } from './components/AuthGate';
 import { WorkflowOverview } from './components/WorkflowOverview';
 import { AdminWorkspace } from './components/AdminWorkspace';
 import { BoqStudio } from './components/BoqStudio';
@@ -41,31 +50,54 @@ import { PriceHistoryView } from './components/PriceHistoryView';
 import { BillingPortalsView } from './components/BillingPortalsView';
 import { ClientPortalView } from './components/ClientPortalView';
 
-const NAV_ITEMS: Array<{
+const SESSION_KEY = 'atelier_rfq_session_v1';
+
+const ALL_NAV_ITEMS: Array<{
   id: WorkspaceTab;
   label: string;
   icon: typeof Compass;
+  roles: UserRole[];
 }> = [
-  { id: 'overview', label: 'Flow Blueprint', icon: Compass },
-  { id: 'admin', label: 'Admin', icon: Users },
-  { id: 'boq', label: 'BOQ Studio', icon: FileSpreadsheet },
-  { id: 'purchase', label: 'Purchase & Compare', icon: Scale },
-  { id: 'vendor', label: 'Vendor Portal', icon: MessageSquare },
-  { id: 'history', label: 'Price History', icon: History },
-  { id: 'client_portal', label: 'Client Portal', icon: ShieldCheck },
-  { id: 'billing', label: 'Billing & Portals', icon: CreditCard },
+  { id: 'overview', label: 'Flow Blueprint', icon: Compass, roles: ['Admin', 'Design & Techno-Commercial', 'Purchase'] },
+  { id: 'admin', label: 'Admin', icon: Users, roles: ['Admin'] },
+  { id: 'boq', label: 'BOQ Studio', icon: FileSpreadsheet, roles: ['Admin', 'Design & Techno-Commercial'] },
+  { id: 'purchase', label: 'Purchase & Compare', icon: Scale, roles: ['Admin', 'Purchase'] },
+  { id: 'vendor', label: 'Vendor Portal', icon: MessageSquare, roles: ['Admin', 'Purchase'] },
+  { id: 'history', label: 'Price History', icon: History, roles: ['Admin', 'Design & Techno-Commercial', 'Purchase'] },
+  { id: 'client_portal', label: 'Client Portal', icon: ShieldCheck, roles: ['Admin', 'Client'] },
+  { id: 'billing', label: 'Billing & Portals', icon: CreditCard, roles: ['Admin'] },
 ];
 
 export function App() {
+  const urlParams = useMemo(() => new URLSearchParams(window.location.search), []);
+  const portalSlug = urlParams.get('portal');
+  const portalToken = urlParams.get('token') || '';
+  const vendorToken = urlParams.get('vendor_token');
+
+  // Isolated mode states (Client Portal link or Vendor Magic Link)
+  const [isolatedClient, setIsolatedClient] = useState<IsolatedClientPayload | null>(null);
+  const [isolatedVendor, setIsolatedVendor] = useState<IsolatedVendorPayload | null>(null);
+  const [isolatedError, setIsolatedError] = useState<string | null>(null);
+  const [isolatedLoading, setIsolatedLoading] = useState(Boolean(portalSlug || vendorToken));
+
+  // Authenticated SaaS workspace state
+  const [session, setSession] = useState<AuthSession | null>(() => {
+    try {
+      const raw = sessionStorage.getItem(SESSION_KEY);
+      return raw ? (JSON.parse(raw) as AuthSession) : null;
+    } catch {
+      return null;
+    }
+  });
   const [data, setData] = useState<BootstrapPayload | null>(null);
   const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
   const [boqRoute, setBoqRoute] = useState<BoqRoute>('excel');
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [engineMode, setEngineMode] = useState<'fastapi' | 'browser'>('browser');
   const [previewPortal, setPreviewPortal] = useState<ClientPortal | null>(null);
 
-  // Signup modal state
+  // Super-Admin "+ New Studio" modal
   const [showSignup, setShowSignup] = useState(false);
   const [orgName, setOrgName] = useState('');
   const [adminName, setAdminName] = useState('');
@@ -75,7 +107,33 @@ export function App() {
   const [signupMode, setSignupMode] = useState<PortalMode>('multi_client');
   const [signingUp, setSigningUp] = useState(false);
 
-  const loadAll = async (orgId?: string, projectId?: string) => {
+  // 1. Handle Isolated Client Portal or Vendor Magic Link on mount
+  useEffect(() => {
+    if (portalSlug) {
+      setIsolatedLoading(true);
+      fetchIsolatedClientPortal(portalSlug, portalToken)
+        .then((res) => {
+          setIsolatedClient(res);
+          setIsolatedError(null);
+        })
+        .catch((err) => setIsolatedError((err as Error).message))
+        .finally(() => setIsolatedLoading(false));
+      return;
+    }
+    if (vendorToken) {
+      setIsolatedLoading(true);
+      fetchIsolatedVendorPortal(vendorToken)
+        .then((res) => {
+          setIsolatedVendor(res);
+          setIsolatedError(null);
+        })
+        .catch((err) => setIsolatedError((err as Error).message))
+        .finally(() => setIsolatedLoading(false));
+    }
+  }, [portalSlug, portalToken, vendorToken]);
+
+  const loadWorkspace = async (orgId: string, projectId?: string) => {
+    setLoading(true);
     try {
       setError(null);
       const res = await fetchBootstrap(orgId, projectId);
@@ -84,16 +142,6 @@ export function App() {
       if (res.active_project?.project.boq_route) {
         setBoqRoute(res.active_project.project.boq_route);
       }
-      // Check URL query for ?portal=<slug>
-      const params = new URLSearchParams(window.location.search);
-      const slug = params.get('portal');
-      if (slug) {
-        const match = res.client_portals.find((cp) => cp.portal_slug === slug);
-        if (match) {
-          setPreviewPortal(match);
-          setActiveTab('client_portal');
-        }
-      }
     } catch (e) {
       setError((e as Error).message || 'Could not load workspace.');
     } finally {
@@ -101,9 +149,44 @@ export function App() {
     }
   };
 
+  // 2. Restore session on mount if not in isolated link mode
   useEffect(() => {
-    void loadAll();
-  }, []);
+    if (!portalSlug && !vendorToken && session && !data) {
+      void loadWorkspace(session.org_id);
+    }
+  }, [portalSlug, vendorToken, session]);
+
+  const handleAuthenticated = (newSession: AuthSession, bootstrap: BootstrapPayload) => {
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(newSession));
+    setSession(newSession);
+    setData(bootstrap);
+    setEngineMode(getEngineLabel());
+    if (bootstrap.active_project?.project.boq_route) {
+      setBoqRoute(bootstrap.active_project.project.boq_route);
+    }
+    if (newSession.user.role === 'Client') {
+      setActiveTab('client_portal');
+    } else if (newSession.user.role === 'Design & Techno-Commercial') {
+      setActiveTab('boq');
+    } else if (newSession.user.role === 'Purchase') {
+      setActiveTab('purchase');
+    } else {
+      setActiveTab('overview');
+    }
+  };
+
+  const handleSignOut = () => {
+    sessionStorage.removeItem(SESSION_KEY);
+    setSession(null);
+    setData(null);
+    setPreviewPortal(null);
+  };
+
+  const visibleNavItems = useMemo(() => {
+    if (!session) return [];
+    if (session.mode === 'super_admin') return ALL_NAV_ITEMS;
+    return ALL_NAV_ITEMS.filter((item) => item.roles.includes(session.user.role));
+  }, [session]);
 
   const refreshHistory = async (orgId: string): Promise<PriceHistoryEntry[]> => {
     try {
@@ -132,8 +215,12 @@ export function App() {
   };
 
   const handleSelectOrg = async (orgId: string) => {
+    if (session?.mode !== 'super_admin') return;
     setPreviewPortal(null);
-    await loadAll(orgId);
+    const updatedSession = { ...session, org_id: orgId };
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(updatedSession));
+    setSession(updatedSession);
+    await loadWorkspace(orgId);
   };
 
   const handleSelectProject = async (projectId: string) => {
@@ -194,7 +281,7 @@ export function App() {
     if (!orgName.trim() || !adminName.trim() || !signupEmail.trim()) return;
     setSigningUp(true);
     try {
-      const boot = await signupWorkspace({
+      const res = await signupWorkspace({
         org_name: orgName,
         admin_name: adminName,
         email: signupEmail,
@@ -202,7 +289,15 @@ export function App() {
         plan_id: signupPlan,
         portal_mode: signupMode,
       });
-      setData(boot);
+      setData(res.bootstrap);
+      if (session) {
+        const updatedSession: AuthSession = {
+          ...session,
+          org_id: res.bootstrap.active_organization.id,
+        };
+        sessionStorage.setItem(SESSION_KEY, JSON.stringify(updatedSession));
+        setSession(updatedSession);
+      }
       setShowSignup(false);
       setOrgName('');
       setAdminName('');
@@ -214,6 +309,132 @@ export function App() {
       setSigningUp(false);
     }
   };
+
+  // --- ISOLATED CLIENT PORTAL VIEW (?portal=<slug>&token=<token>) ---
+  if (portalSlug) {
+    if (isolatedLoading) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-[#faf9f5] text-[#5e5d59]">
+          Loading dedicated Client Portal...
+        </div>
+      );
+    }
+    if (isolatedError || !isolatedClient) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-[#faf9f5] p-6">
+          <div className="max-w-md rounded-2xl border border-[#c13515]/30 bg-white p-8 text-center surface-float">
+            <Lock className="mx-auto h-8 w-8 text-[#c13515]" />
+            <h1 className="mt-4 text-[22px] font-semibold text-[#141413]">
+              Client Portal Access Denied
+            </h1>
+            <p className="mt-2 text-[14px] text-[#5e5d59]">
+              {isolatedError || 'Invalid or expired Client Portal link. Request an updated link from your interior studio.'}
+            </p>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="min-h-screen bg-[#faf9f5] text-[#141413]">
+        <header className="border-b border-[#dedcd1] bg-[#141413] text-[#faf9f5]">
+          <div className="mx-auto flex h-14 max-w-[1160px] items-center justify-between px-4 sm:px-8">
+            <div className="flex items-center gap-2.5">
+              <span className="h-2 w-2 rounded-full bg-[#34d399]" />
+              <span className="text-[14px] font-semibold">{isolatedClient.organization.name}</span>
+              <span className="text-[#87867f]">·</span>
+              <span className="text-[13px] text-[#b0aea5]">Client Portal</span>
+            </div>
+            <span className="text-[12px] text-[#b0aea5]">
+              {isolatedClient.portal.client_name}
+            </span>
+          </div>
+        </header>
+        <main className="mx-auto max-w-[1160px] px-4 pt-8 sm:px-8">
+          <ClientPortalView
+            isIsolated={true}
+            org={isolatedClient.organization}
+            portal={isolatedClient.portal}
+            bundle={isolatedClient.bundle}
+            onIsolatedUpdate={(updated) => setIsolatedClient(updated)}
+          />
+        </main>
+      </div>
+    );
+  }
+
+  // --- ISOLATED VENDOR PORTAL VIEW (?vendor_token=<token>) ---
+  if (vendorToken) {
+    if (isolatedLoading) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-[#faf9f5] text-[#5e5d59]">
+          Verifying Vendor RFQ Invite...
+        </div>
+      );
+    }
+    if (isolatedError || !isolatedVendor) {
+      return (
+        <div className="flex min-h-screen items-center justify-center bg-[#faf9f5] p-6">
+          <div className="max-w-md rounded-2xl border border-[#c13515]/30 bg-white p-8 text-center surface-float">
+            <Lock className="mx-auto h-8 w-8 text-[#c13515]" />
+            <h1 className="mt-4 text-[22px] font-semibold text-[#141413]">
+              Vendor Link Invalid or Expired
+            </h1>
+            <p className="mt-2 text-[14px] text-[#5e5d59]">
+              {isolatedError || 'Please request a fresh RFQ link from the procurement team.'}
+            </p>
+          </div>
+        </div>
+      );
+    }
+    return (
+      <div className="min-h-screen bg-[#faf9f5] text-[#141413]">
+        <header className="border-b border-[#dedcd1] bg-[#141413] text-[#faf9f5]">
+          <div className="mx-auto flex h-14 max-w-[1160px] items-center justify-between px-4 sm:px-8">
+            <div className="flex items-center gap-2.5">
+              <span className="text-[14px] font-semibold">{isolatedVendor.organization.name}</span>
+              <span className="text-[#87867f]">·</span>
+              <span className="text-[13px] text-[#b0aea5]">Private Vendor Quote Portal</span>
+            </div>
+            <span className="font-mono-index rounded-full border border-[#3d3d3a] bg-[#262624] px-3 py-0.5 text-[11px] text-[#faf9f5]">
+              {isolatedVendor.rfq_code}
+            </span>
+          </div>
+        </header>
+        <main className="mx-auto max-w-[1160px] px-4 pt-8 sm:px-8">
+          <VendorPortal
+            isIsolated={true}
+            lockedRfqCode={isolatedVendor.rfq_code}
+            lockedVendor={isolatedVendor.vendor}
+            bundle={isolatedVendor.bundle}
+            users={[isolatedVendor.vendor]}
+            onBundleUpdated={(updatedBundle) =>
+              setIsolatedVendor((prev) =>
+                prev
+                  ? {
+                      ...prev,
+                      bundle: {
+                        ...updatedBundle,
+                        rfqs: updatedBundle.rfqs
+                          .filter((r) => r.rfq_code === prev.rfq_code)
+                          .map((r) => ({
+                            ...r,
+                            quotes: r.quotes.filter((q) => q.vendor_id === prev.vendor.id),
+                          })),
+                      },
+                    }
+                  : prev,
+              )
+            }
+          />
+        </main>
+      </div>
+    );
+  }
+
+  // --- AUTH GATE (Require Sign-In for Studio / Subscriber Access) ---
+  if (!session) {
+    return <AuthGate onAuthenticated={handleAuthenticated} />;
+  }
 
   const activeBundle = data?.active_project ?? null;
   const activeOrg = data?.active_organization;
@@ -232,16 +453,18 @@ export function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#faf9f5] text-[#141413]">
-      {/* Apple-inspired slim top multi-tenant utility bar */}
+      {/* Top Role-Scoped Utility Bar */}
       <div className="bg-[#141413] text-[#faf9f5]">
         <div className="mx-auto flex min-h-11 max-w-[1280px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-8">
           <div className="flex items-center gap-3">
             <span className="text-[13px] font-bold tracking-[-0.02em]">
               Atelier RFQ
             </span>
-            {organizations.length > 0 && activeOrg && (
+
+            {/* Multi-Organization Switcher: ONLY visible to Platform Super-Admin */}
+            {session.mode === 'super_admin' && organizations.length > 0 && activeOrg ? (
               <div className="flex items-center gap-1.5">
-                <Building className="h-3.5 w-3.5 text-[#87867f]" />
+                <Building className="h-3.5 w-3.5 text-[#34d399]" />
                 <select
                   aria-label="Subscriber Workspace"
                   value={activeOrg.id}
@@ -255,6 +478,12 @@ export function App() {
                   ))}
                 </select>
               </div>
+            ) : (
+              activeOrg && (
+                <span className="text-[12px] text-[#b0aea5]">
+                  · {activeOrg.name}
+                </span>
+              )
             )}
           </div>
 
@@ -276,18 +505,22 @@ export function App() {
                 </select>
               </div>
             )}
-            <button
-              type="button"
-              onClick={() => setShowSignup(true)}
-              className="rounded-full bg-[#ff385c] px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-[#e00b41]"
-            >
-              + New Studio
-            </button>
-            <span className="font-mono-index hidden items-center gap-1.5 rounded-full border border-[#3d3d3a] bg-[#262624] px-2.5 py-0.5 text-[10px] text-[#b0aea5] lg:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#34d399]" />
-              {engineMode === 'fastapi' ? 'FASTAPI + SAAS' : 'STATIC · SAAS ENGINE'}
+
+            {session.mode === 'super_admin' && (
+              <button
+                type="button"
+                onClick={() => setShowSignup(true)}
+                className="rounded-full bg-[#ff385c] px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-[#e00b41]"
+              >
+                + New Studio
+              </button>
+            )}
+
+            <span className="hidden items-center gap-1.5 rounded-full border border-[#3d3d3a] bg-[#262624] px-2.5 py-0.5 text-[11px] text-[#faf9f5] md:inline-flex">
+              {session.user.name} · {session.mode === 'super_admin' ? 'Super-Admin' : session.user.role}
             </span>
-            {engineMode === 'browser' && (
+
+            {engineMode === 'browser' && session.mode === 'super_admin' && (
               <button
                 type="button"
                 onClick={() => setData(resetBrowserDemo())}
@@ -296,15 +529,24 @@ export function App() {
                 Reset demo
               </button>
             )}
+
+            <button
+              type="button"
+              onClick={handleSignOut}
+              className="inline-flex items-center gap-1 rounded border border-[#3d3d3a] px-2 py-0.5 text-[11px] text-[#b0aea5] hover:border-[#faf9f5] hover:text-white"
+            >
+              <LogOut className="h-3 w-3" />
+              Sign out
+            </button>
           </div>
         </div>
       </div>
 
-      {/* Frosted Sub-Nav with Anthropic Oat Pills */}
+      {/* Frosted Sub-Nav Filtered by Role */}
       <header className="frosted-subnav sticky top-0 z-30 border-b border-[#dedcd1]">
         <div className="mx-auto flex min-h-[60px] max-w-[1280px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-8">
           <nav className="flex flex-wrap items-center gap-1">
-            {NAV_ITEMS.map((item) => {
+            {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const isActive = activeTab === item.id;
               const badgeCount =
@@ -341,21 +583,17 @@ export function App() {
           </nav>
 
           {activeOrg && activePlan && (
-            <button
-              type="button"
-              onClick={() => setActiveTab('billing')}
-              className="hidden items-center gap-2 rounded-full border border-[#dedcd1] bg-white px-3 py-1 text-[11.5px] font-medium text-[#30302e] hover:border-[#141413] xl:inline-flex"
-            >
+            <div className="hidden items-center gap-2 rounded-full border border-[#dedcd1] bg-white px-3 py-1 text-[11.5px] font-medium text-[#30302e] xl:inline-flex">
               <span className="h-1.5 w-1.5 rounded-full bg-[#1b6b46]" />
               {activePlan.name} · {activeOrg.portal_mode === 'multi_client' ? 'Multi-Client' : 'Single-Client'}
-            </button>
+            </div>
           )}
         </div>
       </header>
 
       {/* Main Content Column */}
       <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-8 sm:px-8">
-        {loading ? (
+        {loading || !data ? (
           <div className="space-y-6 py-12">
             <div className="h-10 w-2/3 animate-pulse rounded-xl bg-[#e8e6dc]" />
             <div className="h-48 w-full animate-pulse rounded-2xl bg-[#f5f4ed]" />
@@ -365,7 +603,7 @@ export function App() {
             <h2 className="text-[18px] font-semibold text-[#c13515]">Workspace Error</h2>
             <p className="mt-1 text-[14px] text-[#7f1d1d]">{error}</p>
             <button
-              onClick={() => void loadAll()}
+              onClick={() => void loadWorkspace(session.org_id)}
               className="pressable mt-4 rounded-full bg-[#141413] px-5 py-2 text-[13px] font-medium text-white"
             >
               Retry
@@ -447,8 +685,8 @@ export function App() {
                   auditLogs={data?.audit_logs ?? []}
                   onBootstrapUpdate={(updated) => setData(updated)}
                   onPreviewClientPortal={(cp) => {
-                    setPreviewPortal(cp);
-                    void handleSelectProject(cp.project_id).then(() => setActiveTab('client_portal'));
+                    const url = `${window.location.origin}${window.location.pathname}?portal=${encodeURIComponent(cp.portal_slug)}&token=${encodeURIComponent(cp.access_token)}`;
+                    window.open(url, '_blank');
                   }}
                   onOpenSignup={() => setShowSignup(true)}
                 />
@@ -458,7 +696,7 @@ export function App() {
         )}
       </main>
 
-      {/* New Subscriber Onboarding Modal */}
+      {/* Super-Admin New Subscriber Onboarding Modal */}
       {showSignup && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <form
@@ -468,7 +706,7 @@ export function App() {
             <div className="flex items-start justify-between border-b border-[#dedcd1] pb-4">
               <div>
                 <h2 className="text-[22px] font-semibold text-[#141413]">
-                  Start a Subscription Workspace
+                  Provision Subscriber Workspace
                 </h2>
                 <p className="mt-0.5 text-[13px] text-[#5e5d59]">
                   Launch in Multi-Client Agency mode or Single-Client Dedicated mode.
@@ -571,46 +809,10 @@ export function App() {
 
       {/* Anthropic Near-Black Editorial Footer */}
       <footer className="mt-auto bg-[#141413] text-[#faf9f5]">
-        <div className="mx-auto max-w-[1280px] px-4 py-12 sm:px-8">
-          <div className="grid grid-cols-1 gap-8 border-b border-[#3d3d3a] pb-10 md:grid-cols-12">
-            <div className="md:col-span-5">
-              <div className="text-[15px] font-bold tracking-[-0.02em]">
-                Atelier RFQ
-              </div>
-              <p className="mt-3 max-w-sm text-[14px] leading-relaxed text-[#87867f]">
-                Multi-tenant RFQ SaaS for interior companies—supporting both Multi-Client Agency workspaces and scoped Single-Client Portals.
-              </p>
-            </div>
-
-            <div className="grid grid-cols-2 gap-6 text-[13px] md:col-span-7 sm:grid-cols-3">
-              <div>
-                <div className="text-[12px] font-semibold text-[#faf9f5]">Workflow lanes</div>
-                <ul className="mt-3 space-y-2 text-[#87867f]">
-                  <li><button onClick={() => setActiveTab('admin')} className="hover:text-white">Admin & Projects</button></li>
-                  <li><button onClick={() => setActiveTab('boq')} className="hover:text-white">BOQ Input & Validation</button></li>
-                  <li><button onClick={() => setActiveTab('purchase')} className="hover:text-white">Purchase & Selection</button></li>
-                </ul>
-              </div>
-              <div>
-                <div className="text-[12px] font-semibold text-[#faf9f5]">Portals & SaaS</div>
-                <ul className="mt-3 space-y-2 text-[#87867f]">
-                  <li><button onClick={() => setActiveTab('client_portal')} className="hover:text-white">Single-Client Portal</button></li>
-                  <li><button onClick={() => setActiveTab('vendor')} className="hover:text-white">Vendor Quote Portal</button></li>
-                  <li><button onClick={() => setActiveTab('billing')} className="hover:text-white">Subscription Plans</button></li>
-                </ul>
-              </div>
-              <div>
-                <div className="text-[12px] font-semibold text-[#faf9f5]">Scope boundary</div>
-                <p className="mt-3 text-[12px] leading-relaxed text-[#87867f]">
-                  PO issuance & invoicing remain in separate external PO software (outside v1.0 scope).
-                </p>
-              </div>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-between gap-4 pt-6 text-[12px] text-[#87867f]">
-            <span>Scope v1.0 · Multi-Tenant & Single-Client SaaS</span>
-            <span>React & TypeScript · Python FastAPI + openpyxl</span>
+        <div className="mx-auto max-w-[1280px] px-4 py-10 sm:px-8">
+          <div className="flex flex-wrap items-center justify-between gap-4 text-[12px] text-[#87867f]">
+            <span>Atelier RFQ · Role-Isolated Multi-Tenant & Single-Client SaaS</span>
+            <span>PO software remains separate (outside v1.0 scope)</span>
           </div>
         </div>
       </footer>

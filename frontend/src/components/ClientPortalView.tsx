@@ -8,13 +8,15 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import type { ClientPortal, Organization, ProjectBundle } from '../types';
-import { approveClientPortal, formatCurrency, formatShortDate } from '../api';
+import { approveClientPortal, approveIsolatedClientPortal, formatCurrency, formatShortDate } from '../api';
 
 interface ClientPortalViewProps {
   org: Organization;
   portal: ClientPortal | null;
   bundle: ProjectBundle | null;
-  onBootstrapUpdate: (data: any) => void;
+  isIsolated?: boolean;
+  onBootstrapUpdate?: (data: any) => void;
+  onIsolatedUpdate?: (data: any) => void;
   onExitToAgency?: () => void;
 }
 
@@ -22,7 +24,9 @@ export function ClientPortalView({
   org,
   portal,
   bundle,
+  isIsolated = false,
   onBootstrapUpdate,
+  onIsolatedUpdate,
   onExitToAgency,
 }: ClientPortalViewProps) {
   const [note, setNote] = useState('');
@@ -45,14 +49,24 @@ export function ClientPortalView({
     if (!portal) return;
     setApproving(true);
     try {
-      const updated = await approveClientPortal(
-        portal.portal_slug,
-        portal.access_token,
-        note || 'Approved commercial recommendations for PO execution.',
-        org.id,
-        project.id,
-      );
-      onBootstrapUpdate(updated);
+      const approvalText = note || 'Approved commercial recommendations for PO execution.';
+      if (isIsolated && onIsolatedUpdate) {
+        const updated = await approveIsolatedClientPortal(
+          portal.portal_slug,
+          portal.access_token,
+          approvalText,
+        );
+        onIsolatedUpdate(updated);
+      } else if (onBootstrapUpdate) {
+        const updated = await approveClientPortal(
+          portal.portal_slug,
+          portal.access_token,
+          approvalText,
+          org.id,
+          project.id,
+        );
+        onBootstrapUpdate(updated);
+      }
     } finally {
       setApproving(false);
     }
@@ -87,7 +101,7 @@ export function ClientPortalView({
             <span className="rounded-full bg-[#eef7f2] px-3.5 py-1 text-[12px] font-semibold text-[#1b6b46]">
               Stage: {project.status}
             </span>
-            {onExitToAgency && org.portal_mode === 'multi_client' && (
+            {!isIsolated && onExitToAgency && org.portal_mode === 'multi_client' && (
               <button
                 type="button"
                 onClick={onExitToAgency}

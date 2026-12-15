@@ -5,6 +5,7 @@ import {
   Award,
   Check,
   CheckCircle2,
+  Copy,
   Download,
   ExternalLink,
   FileSpreadsheet,
@@ -20,6 +21,7 @@ import {
 import type { ProjectBundle, Quote, QuoteChannel, User, WorkspaceTab } from '../types';
 import {
   createRfq,
+  createVendorMagicLink,
   downloadRfqExcel,
   formatCurrency,
   formatShortDate,
@@ -149,11 +151,24 @@ export function PurchaseWorkspace({
     }
   }, [activeRfq?.id, vendors, replyVendorId]);
 
-  const handleOneClickSend = (vendor: User, channel: 'Email' | 'WhatsApp') => {
+  const handleOneClickSend = async (vendor: User, channel: 'Email' | 'WhatsApp') => {
     if (!activeRfq || !project) return;
     void downloadRfqExcel(activeRfq.id, activeRfq.rfq_code, false);
 
-    const msgBody = `Hello ${vendor.name},\n\nPlease find attached the RFQ Excel sheet (${activeRfq.rfq_code}.xlsx) for "${project.name}" — ${activeRfq.title}.\n\nDue Date: ${activeRfq.due_date}\n\nKindly fill your Unit Rates, Lead Time, and Remarks in the shaded columns of the attached Excel file (keep the RFQ code ${activeRfq.rfq_code} intact) and reply directly on ${channel}.`;
+    let magicUrl = '';
+    try {
+      const linkRes = await createVendorMagicLink(activeRfq.id, vendor.id, channel);
+      magicUrl = `${window.location.origin}${window.location.pathname}?vendor_token=${encodeURIComponent(linkRes.vendor_magic_token)}`;
+    } catch {
+      // ignore if link gen fails
+    }
+
+    const msgBody =
+      `Hello ${vendor.name},\n\n` +
+      `Please find attached the RFQ Excel sheet (${activeRfq.rfq_code}.xlsx) for "${project.name}" — ${activeRfq.title}.\n\n` +
+      `Due Date: ${activeRfq.due_date}\n` +
+      (magicUrl ? `Or submit/revise online via your private Vendor Portal link:\n${magicUrl}\n\n` : '\n') +
+      `Kindly fill your Unit Rates, Lead Time, and Remarks in the shaded columns of the attached Excel file (keep the RFQ code ${activeRfq.rfq_code} intact) and reply directly on ${channel}.`;
 
     if (channel === 'Email') {
       const subject = encodeURIComponent(`[${activeRfq.rfq_code}] Request for Quotation — ${activeRfq.title}`);
@@ -173,6 +188,15 @@ export function PurchaseWorkspace({
     });
     setFeedback(`Downloaded ${activeRfq.rfq_code}.xlsx & opened ${channel} compose for ${vendor.name}.`);
     setTimeout(() => setFeedback(null), 4500);
+  };
+
+  const handleCopyVendorLink = async (vendor: User) => {
+    if (!activeRfq) return;
+    const res = await createVendorMagicLink(activeRfq.id, vendor.id, 'Email');
+    const url = `${window.location.origin}${window.location.pathname}?vendor_token=${encodeURIComponent(res.vendor_magic_token)}`;
+    await navigator.clipboard?.writeText(url);
+    setFeedback(`Copied private Vendor Portal link for ${vendor.name} (${activeRfq.rfq_code}).`);
+    setTimeout(() => setFeedback(null), 4000);
   };
 
   const handleReturnedExcelUpload = async (file: File) => {
@@ -606,7 +630,15 @@ export function PurchaseWorkspace({
                         <div className="flex flex-wrap items-center gap-2">
                           <button
                             type="button"
-                            onClick={() => handleOneClickSend(v, 'Email')}
+                            onClick={() => void handleCopyVendorLink(v)}
+                            className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#dedcd1] bg-white px-3 py-1.5 text-[12px] font-medium text-[#30302e] hover:border-[#141413]"
+                          >
+                            <Copy className="h-3 w-3" />
+                            Portal Link
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => void handleOneClickSend(v, 'Email')}
                             className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#dedcd1] bg-[#faf9f5] px-3.5 py-1.5 text-[12px] font-medium text-[#141413] hover:border-[#0066cc] hover:text-[#0066cc]"
                           >
                             <Mail className="h-3.5 w-3.5 text-[#0066cc]" />
@@ -614,7 +646,7 @@ export function PurchaseWorkspace({
                           </button>
                           <button
                             type="button"
-                            onClick={() => handleOneClickSend(v, 'WhatsApp')}
+                            onClick={() => void handleOneClickSend(v, 'WhatsApp')}
                             className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#1b6b46]/30 bg-[#eef7f2] px-3.5 py-1.5 text-[12px] font-medium text-[#1b6b46] hover:bg-[#1b6b46] hover:text-white"
                           >
                             <MessageCircle className="h-3.5 w-3.5" />

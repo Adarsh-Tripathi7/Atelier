@@ -24,13 +24,19 @@ import {
 interface VendorPortalProps {
   bundle: ProjectBundle | null;
   users: User[];
+  isIsolated?: boolean;
+  lockedRfqCode?: string;
+  lockedVendor?: User;
   onBundleUpdated: (b: ProjectBundle) => void;
-  onNavigate: (tab: WorkspaceTab) => void;
+  onNavigate?: (tab: WorkspaceTab) => void;
 }
 
 export function VendorPortal({
   bundle,
   users,
+  isIsolated = false,
+  lockedRfqCode,
+  lockedVendor,
   onBundleUpdated,
   onNavigate,
 }: VendorPortalProps) {
@@ -49,10 +55,12 @@ export function VendorPortal({
   const [status, setStatus] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
   useEffect(() => {
-    if (rfqs.length && !rfqCode) {
+    if (lockedRfqCode) {
+      setRfqCode(lockedRfqCode);
+    } else if (rfqs.length && !rfqCode) {
       setRfqCode(rfqs[0].rfq_code);
     }
-  }, [rfqs, rfqCode]);
+  }, [rfqs, rfqCode, lockedRfqCode]);
 
   const matchedRfq = useMemo(
     () => rfqs.find((r) => r.rfq_code.toUpperCase() === rfqCode.trim().toUpperCase()) || null,
@@ -60,6 +68,10 @@ export function VendorPortal({
   );
 
   useEffect(() => {
+    if (lockedVendor) {
+      setVendorId(lockedVendor.id);
+      return;
+    }
     if (matchedRfq) {
       const invited = matchedRfq.vendor_ids;
       if (invited.length && (!vendorId || !invited.includes(vendorId))) {
@@ -68,7 +80,7 @@ export function VendorPortal({
         setVendorId(vendors[0].id);
       }
     }
-  }, [matchedRfq?.id, vendors]);
+  }, [matchedRfq?.id, vendors, lockedVendor]);
 
   const rfqItems = useMemo(() => {
     if (!matchedRfq) return [];
@@ -172,12 +184,14 @@ export function VendorPortal({
           </p>
         </div>
 
-        <button
-          onClick={() => onNavigate('purchase')}
-          className="pressable inline-flex items-center gap-2 rounded-full border border-[#dedcd1] bg-[#f5f4ed] px-4 py-2 text-[13px] font-medium text-[#141413] hover:bg-[#e8e6dc]"
-        >
-          View in Compare Quotes <ArrowRight className="h-3.5 w-3.5" />
-        </button>
+        {!isIsolated && onNavigate && (
+          <button
+            onClick={() => onNavigate('purchase')}
+            className="pressable inline-flex items-center gap-2 rounded-full border border-[#dedcd1] bg-[#f5f4ed] px-4 py-2 text-[13px] font-medium text-[#141413] hover:bg-[#e8e6dc]"
+          >
+            View in Compare Quotes <ArrowRight className="h-3.5 w-3.5" />
+          </button>
+        )}
       </div>
 
       {status && (
@@ -192,7 +206,7 @@ export function VendorPortal({
             <CheckCircle2 className="h-4 w-4 shrink-0" />
             {status.text}
           </span>
-          {status.type === 'ok' && (
+          {status.type === 'ok' && !isIsolated && onNavigate && (
             <div className="flex gap-2">
               <button
                 onClick={() => onNavigate('purchase')}
@@ -277,42 +291,51 @@ export function VendorPortal({
                 Match by Unique RFQ Code
               </label>
               <input
+                readOnly={isIsolated}
                 value={rfqCode}
                 onChange={(e) => setRfqCode(e.target.value)}
                 placeholder="RFQ-2026-104"
-                className="font-mono-index mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[13px] font-semibold uppercase outline-none focus:border-2 focus:border-[#141413]"
+                className="font-mono-index mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[13px] font-semibold uppercase outline-none focus:border-2 focus:border-[#141413] read-only:opacity-80"
               />
-              <div className="mt-1.5 flex flex-wrap gap-1.5">
-                {rfqs.map((r) => (
-                  <button
-                    type="button"
-                    key={r.id}
-                    onClick={() => setRfqCode(r.rfq_code)}
-                    className={`font-mono-index rounded px-2 py-0.5 text-[10px] ${
-                      r.rfq_code === rfqCode
-                        ? 'bg-[#141413] text-white'
-                        : 'bg-[#f5f4ed] text-[#5e5d59]'
-                    }`}
-                  >
-                    {r.rfq_code}
-                  </button>
-                ))}
-              </div>
+              {!isIsolated && (
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {rfqs.map((r) => (
+                    <button
+                      type="button"
+                      key={r.id}
+                      onClick={() => setRfqCode(r.rfq_code)}
+                      className={`font-mono-index rounded px-2 py-0.5 text-[10px] ${
+                        r.rfq_code === rfqCode
+                          ? 'bg-[#141413] text-white'
+                          : 'bg-[#f5f4ed] text-[#5e5d59]'
+                      }`}
+                    >
+                      {r.rfq_code}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
 
             <div>
               <label className="block text-[12px] font-medium text-[#5e5d59]">Responding Vendor</label>
-              <select
-                value={vendorId}
-                onChange={(e) => setVendorId(e.target.value)}
-                className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[13px] outline-none focus:border-2 focus:border-[#141413]"
-              >
-                {vendors.map((v) => (
-                  <option key={v.id} value={v.id}>
-                    {v.name}
-                  </option>
-                ))}
-              </select>
+              {isIsolated && lockedVendor ? (
+                <div className="mt-1 flex h-10 items-center rounded-lg border border-[#dedcd1] bg-[#f5f4ed] px-3 text-[13px] font-medium text-[#141413]">
+                  {lockedVendor.name}
+                </div>
+              ) : (
+                <select
+                  value={vendorId}
+                  onChange={(e) => setVendorId(e.target.value)}
+                  className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[13px] outline-none focus:border-2 focus:border-[#141413]"
+                >
+                  {vendors.map((v) => (
+                    <option key={v.id} value={v.id}>
+                      {v.name}
+                    </option>
+                  ))}
+                </select>
+              )}
             </div>
 
             <div>

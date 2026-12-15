@@ -355,7 +355,8 @@ def signup(payload: SignupPayload) -> Dict[str, Any]:
     conn.close()
 
     token = create_token({"user_id": uid, "org_id": oid, "role": "Admin", "email": payload.email.strip().lower()})
-    return {"token": token, "bootstrap": _bootstrap_for_org(org_id=oid, project_id=pid)}
+    user_obj = {"id": uid, "org_id": oid, "name": payload.admin_name.strip(), "email": payload.email.strip().lower(), "role": "Admin", "specialty": "Workspace Owner", "company": payload.org_name.strip(), "avatar_initials": initials, "created_at": created}
+    return {"token": token, "user": user_obj, "bootstrap": _bootstrap_for_org(org_id=oid, project_id=pid)}
 
 
 @app.post("/api/auth/login")
@@ -370,7 +371,8 @@ def login(payload: LoginPayload) -> Dict[str, Any]:
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
     token = create_token({"user_id": u["id"], "org_id": u["org_id"], "role": u["role"], "email": u["email"]})
-    return {"token": token, "user_id": u["id"], "bootstrap": _bootstrap_for_org(org_id=u["org_id"])}
+    u.pop("password_hash", None)
+    return {"token": token, "user": u, "bootstrap": _bootstrap_for_org(org_id=u["org_id"])}
 
 
 @app.put("/api/orgs/{org_id}/subscription")
@@ -426,9 +428,9 @@ def get_client_portal(slug: str, token: str = "") -> Dict[str, Any]:
         conn.close()
         raise HTTPException(status_code=404, detail="Client portal not found.")
     cp_dict = row_to_dict(cp)
-    if token and cp_dict["access_token"] != token:
+    if not token or cp_dict["access_token"] != token:
         conn.close()
-        raise HTTPException(status_code=403, detail="Invalid client portal token.")
+        raise HTTPException(status_code=403, detail="Invalid or missing client portal access token.")
     org = row_to_dict(conn.execute("SELECT * FROM organizations WHERE id = ?", (cp_dict["org_id"],)).fetchone())
     conn.close()
 
@@ -820,10 +822,20 @@ def verify_vendor_magic_link(token: str) -> Dict[str, Any]:
         raise HTTPException(status_code=401, detail="Invalid or expired vendor magic link.")
     conn = get_conn()
     rfq = row_to_dict(conn.execute("SELECT * FROM rfqs WHERE id = ?", (data["rfq_id"],)).fetchone())
-    vendor = row_to_dict(conn.execute("SELECT id, name, email, role, specialty FROM users WHERE id = ?", (data["vendor_id"],)).fetchone())
+    vendor = row_to_dict(conn.execute("SELECT id, org_id, name, email, role, specialty, company, avatar_initials, created_at FROM users WHERE id = ?", (data["vendor_id"],)).fetchone())
+    org = row_to_dict(conn.execute("SELECT id, name, slug, brand_color FROM organizations WHERE id = ?", (rfq["org_id"],)).fetchone())
     conn.close()
     bundle = _build_project_bundle(rfq["project_id"])
-    return {"rfq_code": rfq["rfq_code"], "vendor": vendor, "bundle": bundle}
+    # Strictly scope bundle to ONLY this RFQ and ONLY this vendor's own quotes (no competitor bids)
+    scoped_rfqs = []
+    for r in bundle["rfqs"]:
+        if r["id"] == rfq["id"]:
+            r_copy = dict(r)
+            r_copy["quotes"] = [q for q in r["quotes"] if q["vendor_id"] == vendor["id"]]
+            scoped_rfqs.append(r_copy)
+    bundle["rfqs"] = scoped_rfqs
+    bundle["selections"] = []
+    return {"rfq_code": rfq["rfq_code"], "organization": org, "vendor": vendor, "bundle": bundle}
 
 
 @app.post("/api/quotes/upload-excel")
