@@ -344,15 +344,15 @@ export function App() {
     }
     return (
       <div className="min-h-screen bg-[#faf9f5] text-[#141413]">
-        <header className="border-b border-[#dedcd1] bg-[#141413] text-[#faf9f5]">
-          <div className="mx-auto flex h-14 max-w-[1160px] items-center justify-between px-4 sm:px-8">
+        <header className="frosted-subnav sticky top-0 z-30 border-b border-[#dedcd1]">
+          <div className="mx-auto flex h-16 max-w-[1160px] items-center justify-between px-4 sm:px-8">
             <div className="flex items-center gap-3">
-              <AtelierLogo tone="on-dark" size={26} showWordmark={false} />
-              <span className="text-[14px] font-semibold">{isolatedClient.organization.name}</span>
-              <span className="text-[#87867f]">·</span>
-              <span className="text-[13px] text-[#b0aea5]">Client Portal</span>
+              <AtelierLogo tone="on-light" size={24} showWordmark={false} />
+              <span className="text-[15px] font-semibold text-[#141413]">{isolatedClient.organization.name}</span>
+              <span className="text-[#c2c0b6]">/</span>
+              <span className="text-[13px] text-[#5e5d59]">Client Portal</span>
             </div>
-            <span className="text-[12px] text-[#b0aea5]">
+            <span className="rounded-full border border-[#dedcd1] bg-white px-3.5 py-1 text-[12px] font-medium text-[#30302e]">
               {isolatedClient.portal.client_name}
             </span>
           </div>
@@ -396,15 +396,15 @@ export function App() {
     }
     return (
       <div className="min-h-screen bg-[#faf9f5] text-[#141413]">
-        <header className="border-b border-[#dedcd1] bg-[#141413] text-[#faf9f5]">
-          <div className="mx-auto flex h-14 max-w-[1160px] items-center justify-between px-4 sm:px-8">
+        <header className="frosted-subnav sticky top-0 z-30 border-b border-[#dedcd1]">
+          <div className="mx-auto flex h-16 max-w-[1160px] items-center justify-between px-4 sm:px-8">
             <div className="flex items-center gap-3">
-              <AtelierLogo tone="on-dark" size={26} showWordmark={false} />
-              <span className="text-[14px] font-semibold">{isolatedVendor.organization.name}</span>
-              <span className="text-[#87867f]">·</span>
-              <span className="text-[13px] text-[#b0aea5]">Private Vendor Quote Portal</span>
+              <AtelierLogo tone="on-light" size={24} showWordmark={false} />
+              <span className="text-[15px] font-semibold text-[#141413]">{isolatedVendor.organization.name}</span>
+              <span className="text-[#c2c0b6]">/</span>
+              <span className="text-[13px] text-[#5e5d59]">Vendor Quote Portal</span>
             </div>
-            <span className="font-mono-index rounded-full border border-[#3d3d3a] bg-[#262624] px-3 py-0.5 text-[11px] text-[#faf9f5]">
+            <span className="font-mono-index rounded-full border border-[#dedcd1] bg-white px-3.5 py-1 text-[12px] font-medium text-[#141413]">
               {isolatedVendor.rfq_code}
             </span>
           </div>
@@ -462,47 +462,49 @@ export function App() {
 
   return (
     <div className="flex min-h-screen flex-col bg-[#faf9f5] text-[#141413]">
-      {/* Top Role-Scoped Utility Bar */}
-      <div className="bg-[#141413] text-[#faf9f5]">
-        <div className="mx-auto flex min-h-11 max-w-[1280px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-8">
-          <div className="flex items-center gap-3">
-            <AtelierLogo tone="on-dark" size={24} />
+      {/* Unified Editorial Header (Anthropic + Airbnb inspired) */}
+      <header className="frosted-subnav sticky top-0 z-30 border-b border-[#dedcd1]">
+        {/* Row 1: Brand, Org/Project Pill & User Session */}
+        <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-8">
+          <div className="flex min-w-0 items-center gap-3">
+            <AtelierLogo tone="on-light" size={24} />
 
-            {/* Multi-Organization Switcher: ONLY visible to Platform Super-Admin */}
             {session.mode === 'super_admin' && organizations.length > 0 && activeOrg ? (
-              <div className="flex items-center gap-1.5">
-                <Building className="h-3.5 w-3.5 text-[#34d399]" />
+              <div className="flex items-center gap-1.5 pl-1">
+                <span className="text-[#c2c0b6]">/</span>
+                <Building className="h-3.5 w-3.5 text-[#5e5d59]" />
                 <select
                   aria-label="Subscriber Workspace"
                   value={activeOrg.id}
                   onChange={(e) => void handleSelectOrg(e.target.value)}
-                  className="rounded-md border border-[#3d3d3a] bg-[#262624] px-2 py-0.5 text-[12px] text-[#faf9f5] outline-none"
+                  className="h-8 rounded-full border border-[#dedcd1] bg-white px-3 text-[12.5px] font-medium text-[#141413] outline-none hover:border-[#c2c0b6]"
                 >
                   {organizations.map((o) => (
                     <option key={o.id} value={o.id}>
-                      {o.name} ({o.portal_mode === 'multi_client' ? 'Multi-Client' : 'Single-Client'})
+                      {o.name}
                     </option>
                   ))}
                 </select>
               </div>
             ) : (
               activeOrg && (
-                <span className="text-[12px] text-[#b0aea5]">
-                  · {activeOrg.name}
-                </span>
+                <div className="hidden items-center gap-2 text-[13px] text-[#5e5d59] sm:flex">
+                  <span className="text-[#c2c0b6]">/</span>
+                  <span className="truncate font-medium text-[#30302e]">{activeOrg.name}</span>
+                </div>
               )
             )}
           </div>
 
-          <div className="flex flex-wrap items-center gap-2.5">
+          <div className="flex items-center gap-2">
             {projects.length > 0 && (
-              <div className="flex items-center gap-1.5">
+              <div className="hidden items-center gap-1.5 rounded-full border border-[#dedcd1] bg-white px-3 py-1 md:flex">
                 <Building2 className="h-3.5 w-3.5 text-[#87867f]" />
                 <select
                   aria-label="Active Project"
                   value={activeBundle?.project.id ?? ''}
                   onChange={(e) => void handleSelectProject(e.target.value)}
-                  className="rounded-md border border-[#3d3d3a] bg-[#262624] px-2.5 py-0.5 text-[12px] text-[#faf9f5] outline-none"
+                  className="max-w-[230px] truncate bg-transparent text-[12.5px] font-medium text-[#141413] outline-none"
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -517,21 +519,24 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setShowSignup(true)}
-                className="rounded-full bg-[#ff385c] px-2.5 py-0.5 text-[11px] font-medium text-white hover:bg-[#e00b41]"
+                className="pressable h-8 rounded-full bg-[#ff385c] px-3.5 text-[12px] font-medium text-white hover:bg-[#e00b41]"
               >
                 + New Studio
               </button>
             )}
 
-            <span className="hidden items-center gap-1.5 rounded-full border border-[#3d3d3a] bg-[#262624] px-2.5 py-0.5 text-[11px] text-[#faf9f5] md:inline-flex">
-              {session.user.name} · {session.mode === 'super_admin' ? 'Super-Admin' : session.user.role}
-            </span>
+            <div className="hidden items-center gap-2 rounded-full border border-[#dedcd1] bg-[#f5f4ed] px-3 py-1 text-[12px] text-[#30302e] sm:inline-flex">
+              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#141413] text-[10px] font-semibold text-[#faf9f5]">
+                {session.user.avatar_initials}
+              </span>
+              <span className="font-medium">{session.user.name}</span>
+            </div>
 
             {engineMode === 'browser' && session.mode === 'super_admin' && (
               <button
                 type="button"
                 onClick={() => setData(resetBrowserDemo())}
-                className="hidden rounded border border-[#3d3d3a] px-2 py-0.5 text-[11px] text-[#b0aea5] hover:border-[#faf9f5] hover:text-white lg:inline-block"
+                className="pressable hidden h-8 rounded-full border border-[#dedcd1] bg-white px-3 text-[12px] font-medium text-[#5e5d59] hover:text-[#141413] lg:inline-block"
               >
                 Reset demo
               </button>
@@ -540,61 +545,62 @@ export function App() {
             <button
               type="button"
               onClick={handleSignOut}
-              className="inline-flex items-center gap-1 rounded border border-[#3d3d3a] px-2 py-0.5 text-[11px] text-[#b0aea5] hover:border-[#faf9f5] hover:text-white"
+              title="Sign out"
+              className="pressable inline-flex h-8 items-center gap-1.5 rounded-full border border-[#dedcd1] bg-white px-3 text-[12px] font-medium text-[#5e5d59] hover:border-[#141413] hover:text-[#141413]"
             >
-              <LogOut className="h-3 w-3" />
-              Sign out
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Sign out</span>
             </button>
           </div>
         </div>
-      </div>
 
-      {/* Frosted Sub-Nav Filtered by Role */}
-      <header className="frosted-subnav sticky top-0 z-30 border-b border-[#dedcd1]">
-        <div className="mx-auto flex min-h-[58px] max-w-[1280px] items-center justify-between gap-3 px-4 py-2 sm:px-8">
-          <nav className="flex flex-wrap items-center gap-1">
-            {visibleNavItems.map((item) => {
-              const Icon = item.icon;
-              const isActive = activeTab === item.id;
-              const badgeCount =
-                item.id === 'boq' && activeBundle?.error_report.length
-                  ? activeBundle.error_report.length
-                  : null;
-              return (
-                <button
-                  key={item.id}
-                  onClick={() => setActiveTab(item.id)}
-                  className={`pressable relative flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors ${
-                    isActive
-                      ? 'text-[#141413]'
-                      : 'text-[#5e5d59] hover:bg-[#f5f4ed] hover:text-[#141413]'
-                  }`}
-                >
-                  {isActive && (
-                    <motion.span
-                      layoutId="navPill"
-                      transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-                      className="absolute inset-0 rounded-full border border-[#c2c0b6] bg-[#e8e6dc]"
-                    />
-                  )}
-                  <Icon className="relative z-10 h-3.5 w-3.5" />
-                  <span className="relative z-10">{item.label}</span>
-                  {badgeCount !== null && (
-                    <span className="relative z-10 rounded-full bg-[#c13515] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
-                      {badgeCount}
-                    </span>
-                  )}
-                </button>
-              );
-            })}
-          </nav>
+        {/* Row 2: Clean Oat Pill Navigation */}
+        <div className="border-t border-[#dedcd1]/60">
+          <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-3 px-4 py-2 sm:px-8">
+            <nav className="flex items-center gap-1 overflow-x-auto">
+              {visibleNavItems.map((item) => {
+                const Icon = item.icon;
+                const isActive = activeTab === item.id;
+                const badgeCount =
+                  item.id === 'boq' && activeBundle?.error_report.length
+                    ? activeBundle.error_report.length
+                    : null;
+                return (
+                  <button
+                    key={item.id}
+                    onClick={() => setActiveTab(item.id)}
+                    className={`pressable relative flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors ${
+                      isActive
+                        ? 'text-[#141413]'
+                        : 'text-[#5e5d59] hover:bg-[#f5f4ed] hover:text-[#141413]'
+                    }`}
+                  >
+                    {isActive && (
+                      <motion.span
+                        layoutId="navPill"
+                        transition={{ type: 'spring', stiffness: 450, damping: 36 }}
+                        className="absolute inset-0 rounded-full border border-[#c2c0b6] bg-[#e8e6dc]"
+                      />
+                    )}
+                    <Icon className="relative z-10 h-3.5 w-3.5" />
+                    <span className="relative z-10">{item.label}</span>
+                    {badgeCount !== null && (
+                      <span className="relative z-10 rounded-full bg-[#c13515] px-1.5 py-0.5 text-[10px] font-semibold leading-none text-white">
+                        {badgeCount}
+                      </span>
+                    )}
+                  </button>
+                );
+              })}
+            </nav>
 
-          {activeOrg && activePlan && (
-            <div className="hidden shrink-0 items-center gap-2 rounded-full border border-[#dedcd1] bg-white px-3 py-1 text-[11.5px] font-medium text-[#30302e] lg:inline-flex">
-              <span className="h-1.5 w-1.5 rounded-full bg-[#1b6b46]" />
-              {activePlan.name}
-            </div>
-          )}
+            {activeOrg && activePlan && (
+              <div className="hidden shrink-0 items-center gap-1.5 text-[12px] font-medium text-[#5e5d59] lg:inline-flex">
+                <span className="h-1.5 w-1.5 rounded-full bg-[#1b6b46]" />
+                {activePlan.name}
+              </div>
+            )}
+          </div>
         </div>
       </header>
 
