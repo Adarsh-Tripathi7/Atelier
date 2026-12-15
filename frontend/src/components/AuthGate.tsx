@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowRight, Building, Lock, Shield, Sparkles, UserCheck } from 'lucide-react';
 import type { AuthSession, BootstrapPayload, PortalMode } from '../types';
 import { loginWorkspace, signupWorkspace } from '../api';
@@ -8,9 +8,14 @@ interface AuthGateProps {
 }
 
 export function AuthGate({ onAuthenticated }: AuthGateProps) {
+  const isFounderView = useMemo(
+    () => new URLSearchParams(window.location.search).get('founder') === '1',
+    [],
+  );
+
   const [tab, setTab] = useState<'signin' | 'signup'>('signin');
-  const [email, setEmail] = useState('meera@ateliermeridian.in');
-  const [password, setPassword] = useState('atelier2026');
+  const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
 
   const [orgName, setOrgName] = useState('');
   const [adminName, setAdminName] = useState('');
@@ -28,9 +33,10 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
     setError(null);
     try {
       const res = await loginWorkspace(email, password);
+      const isFounder = isFounderView && email.trim().toLowerCase() === 'meera@ateliermeridian.in';
       onAuthenticated(
         {
-          mode: 'tenant',
+          mode: isFounder ? 'super_admin' : 'tenant',
           user: res.user,
           org_id: res.bootstrap.active_organization.id,
           token: res.token,
@@ -108,52 +114,54 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
             </span>
           </div>
           <span className="text-[12px] text-[#5e5d59]">
-            Interior Procurement & Rate Intelligence SaaS
+            Interior Procurement & Rate Intelligence
           </span>
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
-          {/* Left Editorial Intro + Quick Evaluation Access */}
+          {/* Left Editorial Intro + Isolated Sandbox Access */}
           <div className="space-y-8 lg:col-span-6">
             <div>
               <h1 className="text-[36px] leading-[1.15] tracking-[-0.025em] text-[#141413] md:text-[42px]">
                 <span className="font-sans-ui font-bold">One procurement spine, </span>
                 <span className="font-serif-editorial font-normal italic text-[#30302e]">
-                  role-isolated for your studio, your clients, and your vendors.
+                  built for interior studios and their clients.
                 </span>
               </h1>
               <p className="mt-4 text-[15px] leading-relaxed text-[#5e5d59]">
-                Sign in to your organization workspace, or start a new Multi-Client Studio or Single-Client subscription. Client and vendor magic links open strictly isolated portals automatically.
+                Sign in to your organization workspace, or start a new Multi-Client Studio or Single-Client subscription. Each organization is strictly isolated to its own projects, RFQs, and rate history.
               </p>
             </div>
 
             <div className="rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-6">
               <div className="flex items-center gap-2 text-[13px] font-semibold text-[#141413]">
                 <Sparkles className="h-4 w-4 text-[#ff385c]" />
-                Quick Evaluation Access (Demo Accounts)
+                Interactive Sandbox Preview
               </div>
               <p className="mt-1 text-[12px] text-[#5e5d59]">
-                Test how permissions, client isolation, and workspace boundaries behave for each role:
+                Explore an isolated workspace (each workspace sees only its own data):
               </p>
 
               <div className="mt-4 space-y-2.5">
-                <button
-                  type="button"
-                  disabled={busy}
-                  onClick={() => void handleQuickDemo('meera@ateliermeridian.in', 'super_admin')}
-                  className="pressable flex w-full items-center justify-between rounded-xl border border-[#141413] bg-[#141413] px-4 py-3 text-left text-white hover:bg-[#30302e]"
-                >
-                  <div>
-                    <div className="flex items-center gap-2 text-[13px] font-semibold">
-                      <Shield className="h-3.5 w-3.5 text-[#34d399]" />
-                      Platform Founder (Super-Admin)
+                {isFounderView && (
+                  <button
+                    type="button"
+                    disabled={busy}
+                    onClick={() => void handleQuickDemo('meera@ateliermeridian.in', 'super_admin')}
+                    className="pressable flex w-full items-center justify-between rounded-xl border border-[#141413] bg-[#141413] px-4 py-3 text-left text-white hover:bg-[#30302e]"
+                  >
+                    <div>
+                      <div className="flex items-center gap-2 text-[13px] font-semibold">
+                        <Shield className="h-3.5 w-3.5 text-[#34d399]" />
+                        Platform Founder (Super-Admin)
+                      </div>
+                      <div className="text-[11px] text-[#b0aea5]">
+                        Switch across all subscriber workspaces
+                      </div>
                     </div>
-                    <div className="text-[11px] text-[#b0aea5]">
-                      Full access + switch between all subscriber workspaces
-                    </div>
-                  </div>
-                  <ArrowRight className="h-4 w-4" />
-                </button>
+                    <ArrowRight className="h-4 w-4" />
+                  </button>
+                )}
 
                 <button
                   type="button"
@@ -164,10 +172,10 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   <div>
                     <div className="flex items-center gap-2 text-[13px] font-semibold text-[#141413]">
                       <Building className="h-3.5 w-3.5 text-[#0066cc]" />
-                      Atelier Meridian · Subscriber Admin (Multi-Client)
+                      Interior Studio Workspace (Multi-Client)
                     </div>
                     <div className="text-[11px] text-[#5e5d59]">
-                      Locked to Atelier Meridian only · all studio tabs
+                      Manage multiple client projects & generate Single-Client Portals
                     </div>
                   </div>
                   <ArrowRight className="h-3.5 w-3.5 text-[#87867f]" />
@@ -182,35 +190,14 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   <div>
                     <div className="flex items-center gap-2 text-[13px] font-semibold text-[#141413]">
                       <UserCheck className="h-3.5 w-3.5 text-[#1b6b46]" />
-                      Kora Hospitality · Single-Client Subscriber
+                      Single-Client Workspace
                     </div>
                     <div className="text-[11px] text-[#5e5d59]">
-                      Locked to Kora Hospitality · 1-project starter quota
+                      Dedicated single-project client procurement workspace
                     </div>
                   </div>
                   <ArrowRight className="h-3.5 w-3.5 text-[#87867f]" />
                 </button>
-
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleQuickDemo('aarav@ateliermeridian.in', 'tenant')}
-                    className="pressable rounded-xl border border-[#dedcd1] bg-white px-3.5 py-2.5 text-left hover:border-[#141413]"
-                  >
-                    <div className="text-[12px] font-semibold text-[#141413]">Design & QS Team</div>
-                    <div className="text-[11px] text-[#5e5d59]">BOQ Studio & History</div>
-                  </button>
-                  <button
-                    type="button"
-                    disabled={busy}
-                    onClick={() => void handleQuickDemo('vikram@ateliermeridian.in', 'tenant')}
-                    className="pressable rounded-xl border border-[#dedcd1] bg-white px-3.5 py-2.5 text-left hover:border-[#141413]"
-                  >
-                    <div className="text-[12px] font-semibold text-[#141413]">Purchase Lead</div>
-                    <div className="text-[11px] text-[#5e5d59]">RFQs, Compare & Award</div>
-                  </button>
-                </div>
               </div>
             </div>
           </div>
@@ -259,18 +246,18 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                     type="email"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
+                    placeholder="name@yourstudio.com"
                     className="mt-1.5 h-11 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3.5 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
                   />
                 </div>
                 <div>
-                  <label className="block text-[12px] font-medium text-[#5e5d59]">
-                    Password <span className="text-[#87867f]">(demo: atelier2026)</span>
-                  </label>
+                  <label className="block text-[12px] font-medium text-[#5e5d59]">Password</label>
                   <input
                     required
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Enter your password"
                     className="mt-1.5 h-11 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3.5 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
                   />
                 </div>

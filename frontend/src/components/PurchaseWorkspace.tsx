@@ -57,7 +57,6 @@ export function PurchaseWorkspace({
   bundle,
   users,
   onBundleUpdated,
-  onNavigate,
 }: PurchaseWorkspaceProps) {
   const project = bundle?.project;
   const packages = bundle?.packages ?? [];
@@ -553,10 +552,17 @@ export function PurchaseWorkspace({
                 {showVersions ? 'Hide Version Log' : `All Quote Versions (${activeRfq.quotes.length})`}
               </button>
               <button
-                onClick={() => onNavigate('vendor')}
+                type="button"
+                onClick={async () => {
+                  const firstVendorId = activeRfq.vendor_ids[0] || vendors[0]?.id;
+                  if (!firstVendorId) return;
+                  const res = await createVendorMagicLink(activeRfq.id, firstVendorId, 'Email');
+                  const url = `${window.location.origin}${window.location.pathname}?vendor_token=${encodeURIComponent(res.vendor_magic_token)}`;
+                  window.open(url, '_blank');
+                }}
                 className="pressable inline-flex items-center gap-1.5 rounded-full bg-[#141413] px-3.5 py-1.5 text-[12px] font-medium text-white"
               >
-                Submit / Revise Quote <ArrowRight className="h-3 w-3" />
+                Open Vendor Invite Link <ArrowRight className="h-3 w-3" />
               </button>
             </div>
           </div>
@@ -1011,10 +1017,17 @@ export function PurchaseWorkspace({
                 No vendor quotes saved yet for <strong className="text-[#141413]">{activeRfq.rfq_code}</strong>.
               </p>
               <button
-                onClick={() => onNavigate('vendor')}
+                type="button"
+                onClick={async () => {
+                  const firstVendorId = activeRfq.vendor_ids[0] || vendors[0]?.id;
+                  if (!firstVendorId) return;
+                  const res = await createVendorMagicLink(activeRfq.id, firstVendorId, 'Email');
+                  const url = `${window.location.origin}${window.location.pathname}?vendor_token=${encodeURIComponent(res.vendor_magic_token)}`;
+                  window.open(url, '_blank');
+                }}
                 className="pressable mt-4 inline-flex items-center gap-2 rounded-full bg-[#141413] px-5 py-2 text-[13px] font-medium text-white"
               >
-                Open Vendor Portal to Submit First Quote <ArrowRight className="h-3.5 w-3.5" />
+                Open Private Vendor Link <ArrowRight className="h-3.5 w-3.5" />
               </button>
             </div>
           )}

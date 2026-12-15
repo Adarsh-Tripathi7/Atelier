@@ -57,14 +57,16 @@ const ALL_NAV_ITEMS: Array<{
   label: string;
   icon: typeof Compass;
   roles: UserRole[];
+  requiresMultiClient?: boolean;
+  superAdminOnly?: boolean;
 }> = [
   { id: 'overview', label: 'Flow Blueprint', icon: Compass, roles: ['Admin', 'Design & Techno-Commercial', 'Purchase'] },
   { id: 'admin', label: 'Admin', icon: Users, roles: ['Admin'] },
   { id: 'boq', label: 'BOQ Studio', icon: FileSpreadsheet, roles: ['Admin', 'Design & Techno-Commercial'] },
   { id: 'purchase', label: 'Purchase & Compare', icon: Scale, roles: ['Admin', 'Purchase'] },
-  { id: 'vendor', label: 'Vendor Portal', icon: MessageSquare, roles: ['Admin', 'Purchase'] },
+  { id: 'vendor', label: 'Vendor Simulator', icon: MessageSquare, roles: ['Admin'], superAdminOnly: true },
   { id: 'history', label: 'Price History', icon: History, roles: ['Admin', 'Design & Techno-Commercial', 'Purchase'] },
-  { id: 'client_portal', label: 'Client Portal', icon: ShieldCheck, roles: ['Admin', 'Client'] },
+  { id: 'client_portal', label: 'Client Portal', icon: ShieldCheck, roles: ['Admin', 'Client'], requiresMultiClient: true },
   { id: 'billing', label: 'Billing & Portals', icon: CreditCard, roles: ['Admin'] },
 ];
 
@@ -185,8 +187,13 @@ export function App() {
   const visibleNavItems = useMemo(() => {
     if (!session) return [];
     if (session.mode === 'super_admin') return ALL_NAV_ITEMS;
-    return ALL_NAV_ITEMS.filter((item) => item.roles.includes(session.user.role));
-  }, [session]);
+    const isMultiClient = data?.active_organization.portal_mode === 'multi_client';
+    return ALL_NAV_ITEMS.filter((item) => {
+      if (item.superAdminOnly) return false;
+      if (item.requiresMultiClient && !isMultiClient && session.user.role !== 'Client') return false;
+      return item.roles.includes(session.user.role);
+    });
+  }, [session, data?.active_organization.portal_mode]);
 
   const refreshHistory = async (orgId: string): Promise<PriceHistoryEntry[]> => {
     try {
@@ -544,7 +551,7 @@ export function App() {
 
       {/* Frosted Sub-Nav Filtered by Role */}
       <header className="frosted-subnav sticky top-0 z-30 border-b border-[#dedcd1]">
-        <div className="mx-auto flex min-h-[60px] max-w-[1280px] flex-wrap items-center justify-between gap-2 px-4 py-2 sm:px-8">
+        <div className="mx-auto flex min-h-[58px] max-w-[1280px] items-center justify-between gap-3 px-4 py-2 sm:px-8">
           <nav className="flex flex-wrap items-center gap-1">
             {visibleNavItems.map((item) => {
               const Icon = item.icon;
@@ -557,7 +564,7 @@ export function App() {
                 <button
                   key={item.id}
                   onClick={() => setActiveTab(item.id)}
-                  className={`pressable relative flex h-8 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors ${
+                  className={`pressable relative flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors ${
                     isActive
                       ? 'text-[#141413]'
                       : 'text-[#5e5d59] hover:bg-[#f5f4ed] hover:text-[#141413]'
@@ -583,9 +590,9 @@ export function App() {
           </nav>
 
           {activeOrg && activePlan && (
-            <div className="hidden items-center gap-2 rounded-full border border-[#dedcd1] bg-white px-3 py-1 text-[11.5px] font-medium text-[#30302e] xl:inline-flex">
+            <div className="hidden shrink-0 items-center gap-2 rounded-full border border-[#dedcd1] bg-white px-3 py-1 text-[11.5px] font-medium text-[#30302e] lg:inline-flex">
               <span className="h-1.5 w-1.5 rounded-full bg-[#1b6b46]" />
-              {activePlan.name} · {activeOrg.portal_mode === 'multi_client' ? 'Multi-Client' : 'Single-Client'}
+              {activePlan.name}
             </div>
           )}
         </div>

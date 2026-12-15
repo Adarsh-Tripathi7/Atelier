@@ -91,7 +91,7 @@ export function WorkflowOverview({
     {
       lane: '05 · VENDORS',
       actor: 'Multi-Channel Quotes',
-      tab: 'vendor' as WorkspaceTab,
+      tab: 'purchase' as WorkspaceTab,
       nodes: [
         { title: 'Vendor responds', sub: 'Portal, email, WhatsApp · Revisable until due', kind: 'people' },
         { title: 'Save quote', sub: `${quoteCount} quote version(s) matched by RFQ code`, kind: 'software' },
@@ -144,11 +144,11 @@ export function WorkflowOverview({
             transition={{ duration: 0.45, delay: 0.08 }}
             className="mt-5 max-w-2xl text-[17px] leading-[1.5] text-[#5e5d59]"
           >
-            Every stage below is wired to live Python data processing—real{' '}
+            Manage every Bill of Quantities from initial intake and{' '}
             <code className="font-mono-index rounded bg-[#e8e6dc] px-1.5 py-0.5 text-[13px] text-[#30302e]">
               .xlsx
             </code>{' '}
-            validation, AI-assisted line drafting, multi-channel quote versioning, and split-line vendor selection.
+            row validation through multi-channel RFQ dispatch, side-by-side quote comparison, and item-wise rate history.
           </motion.p>
 
           <motion.div
@@ -171,12 +171,6 @@ export function WorkflowOverview({
               Compare Vendor Quotes
               <ArrowUpRight className="h-4 w-4 text-[#5e5d59]" />
             </button>
-            <button
-              onClick={() => onNavigate('vendor')}
-              className="pressable inline-flex h-11 items-center gap-2 rounded-full px-4 text-[14px] font-medium text-[#0066cc] hover:underline"
-            >
-              Simulate Vendor Reply (Portal / Email / WhatsApp)
-            </button>
           </motion.div>
         </div>
 
@@ -187,7 +181,7 @@ export function WorkflowOverview({
             { label: 'BOQ line items', value: `${boqCount}`, sub: errorCount ? `${errorCount} errors flagged` : 'All validated / ready', tab: 'boq' as WorkspaceTab },
             { label: 'Packages', value: `${pkgCount}`, sub: 'Grouped by trade', tab: 'boq' as WorkspaceTab },
             { label: 'Active RFQs', value: `${rfqCount}`, sub: 'Unique RFQ codes', tab: 'purchase' as WorkspaceTab },
-            { label: 'Saved quotes', value: `${quoteCount}`, sub: 'All versions kept', tab: 'vendor' as WorkspaceTab },
+            { label: 'Saved quotes', value: `${quoteCount}`, sub: 'All versions kept', tab: 'purchase' as WorkspaceTab },
             { label: 'Price archive', value: `${priceHistory.length}`, sub: priceHistory[0] ? `Latest ${formatCurrency(priceHistory[0].rate)}` : 'Item-wise rates', tab: 'history' as WorkspaceTab },
           ].map((stat, idx) => (
             <button
@@ -349,7 +343,7 @@ export function WorkflowOverview({
               tag: 'MULTI-CHANNEL INTAKE',
               title: 'Portal, Email & WhatsApp quotes',
               desc: 'Vendors submit through any channel using their unique RFQ code. Every revision up to the due date is versioned without overwriting history.',
-              action: () => onNavigate('vendor'),
+              action: () => onNavigate('purchase'),
             },
             {
               icon: Scale,
