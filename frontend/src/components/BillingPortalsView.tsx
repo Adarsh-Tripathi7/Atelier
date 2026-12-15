@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Activity,
   Building,
@@ -62,6 +62,17 @@ export function BillingPortalsView({
   const [allowApproval, setAllowApproval] = useState(true);
   const [creatingPortal, setCreatingPortal] = useState(false);
 
+  useEffect(() => {
+    setCustomDomain(org.custom_domain || '');
+  }, [org.id, org.custom_domain]);
+
+  useEffect(() => {
+    if (projects.length && (!portalProjectId || !projects.some((p) => p.id === portalProjectId))) {
+      setPortalProjectId(projects[0].id);
+      setClientName(projects[0].client);
+    }
+  }, [projects, portalProjectId]);
+
   const notify = (msg: string) => {
     setToast(msg);
     setTimeout(() => setToast(null), 3500);
@@ -78,6 +89,8 @@ export function BillingPortalsView({
       });
       onBootstrapUpdate(updated);
       notify(`Workspace updated to ${plans.find((p) => p.id === planId)?.name} (${mode === 'multi_client' ? 'Multi-Client' : 'Single-Client'}).`);
+    } catch (err) {
+      notify((err as Error).message);
     } finally {
       setSavingPlan(null);
     }
@@ -97,6 +110,8 @@ export function BillingPortalsView({
       });
       onBootstrapUpdate(updated);
       notify(`Created Single-Client Portal for ${clientName}.`);
+    } catch (err) {
+      notify((err as Error).message);
     } finally {
       setCreatingPortal(false);
     }

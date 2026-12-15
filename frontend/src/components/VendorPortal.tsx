@@ -87,6 +87,18 @@ export function VendorPortal({
     return boqItems.filter((b) => b.package_id && matchedRfq.package_ids.includes(b.package_id));
   }, [matchedRfq, boqItems]);
 
+  const rfqClosedReason = useMemo(() => {
+    if (!matchedRfq) return null;
+    if (matchedRfq.status === 'awarded') {
+      return `RFQ ${matchedRfq.rfq_code} has already been awarded and is closed for quote revisions.`;
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    if (matchedRfq.due_date < todayIso) {
+      return `RFQ ${matchedRfq.rfq_code} is past its due date (${matchedRfq.due_date}). Revisions are closed.`;
+    }
+    return null;
+  }, [matchedRfq]);
+
   const vendorVersions = useMemo(() => {
     if (!matchedRfq || !vendorId) return [];
     return matchedRfq.quotes.filter((q) => q.vendor_id === vendorId);
@@ -372,6 +384,11 @@ export function VendorPortal({
 
           {matchedRfq ? (
             <>
+              {rfqClosedReason && (
+                <div className="mt-4 rounded-xl border border-[#c13515]/30 bg-[#fef2f2] px-4 py-3 text-[13px] font-medium text-[#c13515]">
+                  {rfqClosedReason}
+                </div>
+              )}
               <div className="mt-5 overflow-x-auto">
                 <table className="w-full text-left text-[13px]">
                   <thead>
@@ -449,7 +466,7 @@ export function VendorPortal({
                   </div>
                   <button
                     type="submit"
-                    disabled={submitting}
+                    disabled={submitting || Boolean(rfqClosedReason)}
                     className="pressable inline-flex h-11 items-center gap-2 rounded-full bg-[#ff385c] px-6 text-[14px] font-medium text-white hover:bg-[#e00b41] disabled:opacity-50"
                   >
                     <Send className="h-4 w-4" />

@@ -349,9 +349,21 @@ def bootstrap(org_id: Optional[str] = None, project_id: Optional[str] = None) ->
 
 @app.post("/api/auth/signup")
 def signup(payload: SignupPayload) -> Dict[str, Any]:
+    org_name = payload.org_name.strip()
+    admin_name = payload.admin_name.strip()
+    email = payload.email.strip().lower()
+    if not org_name or not admin_name or not email:
+        raise HTTPException(status_code=400, detail="Organization name, admin name, and email are required.")
+    if len(payload.password) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
+
     conn = get_conn()
+    if conn.execute("SELECT 1 FROM users WHERE LOWER(email) = LOWER(?)", (email,)).fetchone():
+        conn.close()
+        raise HTTPException(status_code=409, detail="An account with this email already exists. Please sign in.")
+
     oid = f"org-{uuid.uuid4().hex[:8]}"
-    slug_base = "".join(c if c.isalnum() else "-" for c in payload.org_name.lower()).strip("-") or "studio"
+    slug_base = "".join(c if c.isalnum() else "-" for c in org_name.lower()).strip("-") or "studio"
     slug = f"{slug_base}-{uuid.uuid4().hex[:4]}"
     created = now_iso()
 
@@ -360,28 +372,28 @@ def signup(payload: SignupPayload) -> Dict[str, Any]:
 
     conn.execute(
         "INSERT INTO organizations (id, name, slug, portal_mode, brand_color, custom_domain, plan_id, subscription_status, ai_boq_used, billing_provider, created_at) VALUES (?, ?, ?, ?, '#ff385c', '', ?, 'trialing', 0, 'stripe_test', ?)",
-        (oid, payload.org_name.strip(), slug, portal_mode, plan["id"], created),
+        (oid, org_name, slug, portal_mode, plan["id"], created),
     )
 
     uid = f"u-{uuid.uuid4().hex[:8]}"
-    initials = "".join(p[0].upper() for p in payload.admin_name.strip().split() if p)[:2] or "AD"
+    initials = "".join(p[0].upper() for p in admin_name.split() if p)[:2] or "AD"
     conn.execute(
         "INSERT INTO users (id, org_id, name, email, password_hash, role, specialty, company, phone, avatar_initials, created_at) VALUES (?, ?, ?, ?, ?, 'Admin', 'Workspace Owner', ?, '', ?, ?)",
-        (uid, oid, payload.admin_name.strip(), payload.email.strip().lower(), hash_password(payload.password), payload.org_name.strip(), initials, created),
+        (uid, oid, admin_name, email, hash_password(payload.password), org_name, initials, created),
     )
 
     # Create a starter project automatically
     pid = f"proj-{uuid.uuid4().hex[:8]}"
     conn.execute(
         "INSERT INTO projects (id, org_id, name, client, location, area_sqft, boq_route, status, created_by, created_at) VALUES (?, ?, ?, ?, 'India', 3200, 'excel', 'BOQ Intake', ?, ?)",
-        (pid, oid, f"{payload.org_name.strip()} — Flagship Project", payload.org_name.strip(), uid, created),
+        (pid, oid, f"{org_name} — Flagship Project", org_name, uid, created),
     )
-    _log_audit(conn, oid, payload.admin_name.strip(), "workspace_signup", f"Subscribed to {plan['name']} ({portal_mode}).")
+    _log_audit(conn, oid, admin_name, "workspace_signup", f"Subscribed to {plan['name']} ({portal_mode}).")
     conn.commit()
     conn.close()
 
-    token = create_token({"user_id": uid, "org_id": oid, "role": "Admin", "email": payload.email.strip().lower()})
-    user_obj = {"id": uid, "org_id": oid, "name": payload.admin_name.strip(), "email": payload.email.strip().lower(), "role": "Admin", "specialty": "Workspace Owner", "company": payload.org_name.strip(), "avatar_initials": initials, "created_at": created}
+    token = create_token({"user_id": uid, "org_id": oid, "role": "Admin", "email": email})
+    user_obj = {"id": uid, "org_id": oid, "name": admin_name, "email": email, "role": "Admin", "specialty": "Workspace Owner", "company": org_name, "avatar_initials": initials, "created_at": created}
     return {"token": token, "user": user_obj, "bootstrap": _bootstrap_for_org(org_id=oid, project_id=pid)}
 
 
@@ -485,6 +497,9 @@ def update_subscription(org_id: str, payload: SubscriptionUpdate) -> Dict[str, A
     plan = get_plan(payload.plan_id)
     effective_mode = "single_client" if not plan["limits"]["multi_client_portal"] else payload.portal_mode
     conn = get_conn()
+    if not conn.execute("SELECT 1 FROM organizations WHERE id = ?", (org_id,)).fetchone():
+        conn.close()
+        raise HTTPException(status_code=404, detail="Organization not found.")
     conn.execute(
         "UPDATE organizations SET plan_id = ?, portal_mode = ?, brand_color = ?, custom_domain = ?, subscription_status = 'active' WHERE id = ?",
         (plan["id"], effective_mode, payload.brand_color, payload.custom_domain.strip(), org_id),
@@ -498,6 +513,12 @@ def update_subscription(org_id: str, payload: SubscriptionUpdate) -> Dict[str, A
 @app.post("/api/orgs/{org_id}/client-portals")
 def create_client_portal(org_id: str, payload: ClientPortalCreate) -> Dict[str, Any]:
     conn = get_conn()
+    if not conn.execute("SELECT 1 FROM organizations WHERE id = ?", (org_id,)).fetchone():
+        conn.close()
+        raise HTTPException(status_code=404, detail="Organization not found.")
+    if not conn.execute("SELECT 1 FROM projects WHERE id = ? AND org_id = ?", (payload.project_id, org_id)).fetchone():
+        conn.close()
+        raise HTTPException(status_code=404, detail="Project not found in this organization.")
     cp_id = f"cp-{uuid.uuid4().hex[:8]}"
     slug_base = "".join(c if c.isalnum() else "-" for c in payload.client_name.lower()).strip("-") or "client"
     slug = f"{slug_base}-{uuid.uuid4().hex[:4]}"
@@ -574,20 +595,36 @@ def approve_from_client_portal(slug: str, payload: ClientApprovalPayload) -> Dic
 
 @app.post("/api/users")
 def create_user(payload: UserCreate) -> Dict[str, Any]:
+    email = payload.email.strip().lower()
+    if not payload.name.strip() or not email:
+        raise HTTPException(status_code=400, detail="Name and email are required.")
     conn = get_conn()
-    org = row_to_dict(conn.execute("SELECT * FROM organizations WHERE id = ?", (payload.org_id,)).fetchone())
+    org_row = conn.execute("SELECT * FROM organizations WHERE id = ?", (payload.org_id,)).fetchone()
+    if not org_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Organization not found.")
+    org = row_to_dict(org_row)
     plan = get_plan(org["plan_id"])
     seat_count = conn.execute("SELECT COUNT(*) FROM users WHERE org_id = ? AND role != 'Vendor'", (payload.org_id,)).fetchone()[0]
     if payload.role != "Vendor" and seat_count >= plan["limits"]["max_team_seats"]:
         conn.close()
         raise HTTPException(status_code=403, detail=f"{plan['name']} plan limit reached ({plan['limits']['max_team_seats']} team seats). Upgrade to add more.")
 
+    if payload.role != "Vendor":
+        dup = conn.execute("SELECT 1 FROM users WHERE LOWER(email) = LOWER(?)", (email,)).fetchone()
+    else:
+        dup = conn.execute("SELECT 1 FROM users WHERE org_id = ? AND LOWER(email) = LOWER(?)", (payload.org_id, email)).fetchone()
+    if dup:
+        conn.close()
+        raise HTTPException(status_code=409, detail=f"A user with email '{email}' already exists.")
+
     uid = f"u-{uuid.uuid4().hex[:8]}"
     initials = "".join(p[0].upper() for p in payload.name.strip().split() if p)[:2] or "TM"
     created = now_iso()
+    pw_hash = hash_password("atelier2026") if payload.role != "Vendor" else ""
     conn.execute(
-        "INSERT INTO users (id, org_id, name, email, password_hash, role, specialty, company, phone, avatar_initials, created_at) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?)",
-        (uid, payload.org_id, payload.name.strip(), payload.email.strip(), payload.role, payload.specialty.strip(), payload.company.strip(), payload.phone.strip(), initials, created),
+        "INSERT INTO users (id, org_id, name, email, password_hash, role, specialty, company, phone, avatar_initials, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (uid, payload.org_id, payload.name.strip(), email, pw_hash, payload.role, payload.specialty.strip(), payload.company.strip(), payload.phone.strip(), initials, created),
     )
     _log_audit(conn, payload.org_id, "Admin", "user_onboarded", f"Added {payload.name.strip()} ({payload.role}).")
     conn.commit()
@@ -598,8 +635,14 @@ def create_user(payload: UserCreate) -> Dict[str, Any]:
 
 @app.post("/api/projects")
 def create_project(payload: ProjectCreate) -> Dict[str, Any]:
+    if not payload.name.strip() or not payload.client.strip():
+        raise HTTPException(status_code=400, detail="Project name and client name are required.")
     conn = get_conn()
-    org = row_to_dict(conn.execute("SELECT * FROM organizations WHERE id = ?", (payload.org_id,)).fetchone())
+    org_row = conn.execute("SELECT * FROM organizations WHERE id = ?", (payload.org_id,)).fetchone()
+    if not org_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Organization not found.")
+    org = row_to_dict(org_row)
     plan = get_plan(org["plan_id"])
     proj_count = conn.execute("SELECT COUNT(*) FROM projects WHERE org_id = ?", (payload.org_id,)).fetchone()[0]
     if proj_count >= plan["limits"]["max_active_projects"]:
@@ -650,9 +693,16 @@ def download_error_sample() -> Response:
 def copy_paste_package(project_id: str, payload: CopyPastePackageCreate) -> Dict[str, Any]:
     if not payload.package_name.strip() or not payload.lines:
         raise HTTPException(status_code=400, detail="Package name and at least one line item are required.")
+    for idx, line in enumerate(payload.lines, start=1):
+        if not line.description.strip() or not line.unit.strip() or line.quantity <= 0:
+            raise HTTPException(status_code=400, detail=f"Line {idx}: description, positive quantity, and unit are required.")
 
     conn = get_conn()
-    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+    proj_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if not proj_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Project not found.")
+    proj = row_to_dict(proj_row)
     org_id = proj["org_id"]
     pkg_id = f"pkg-{uuid.uuid4().hex[:8]}"
     created = now_iso()
@@ -694,7 +744,11 @@ async def upload_ai_boq(
     raw_text: Optional[str] = Form(None),
 ) -> Dict[str, Any]:
     conn = get_conn()
-    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+    proj_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if not proj_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Project not found.")
+    proj = row_to_dict(proj_row)
     org = row_to_dict(conn.execute("SELECT * FROM organizations WHERE id = ?", (proj["org_id"],)).fetchone())
     plan = get_plan(org["plan_id"])
     if int(org["ai_boq_used"]) >= plan["limits"]["max_ai_boq_per_month"]:
@@ -726,7 +780,11 @@ async def upload_ai_boq(
 
 def _store_validated_boq(project_id: str, validated: List[Dict[str, Any]], route: str) -> None:
     conn = get_conn()
-    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+    proj_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if not proj_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Project not found.")
+    proj = row_to_dict(proj_row)
     org_id = proj["org_id"]
     conn.execute("DELETE FROM boq_items WHERE project_id = ? AND package_id IS NULL", (project_id,))
     created = now_iso()
@@ -794,7 +852,11 @@ def revalidate_boq(project_id: str, payload: RevalidatePayload) -> Dict[str, Any
 @app.post("/api/projects/{project_id}/packages/create")
 def create_packages_from_boq(project_id: str) -> Dict[str, Any]:
     conn = get_conn()
-    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+    proj_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if not proj_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Project not found.")
+    proj = row_to_dict(proj_row)
     org_id = proj["org_id"]
     unassigned = rows_to_dicts(
         conn.execute("SELECT * FROM boq_items WHERE project_id = ? AND package_id IS NULL", (project_id,)).fetchall()
@@ -837,7 +899,11 @@ def create_rfq(project_id: str, payload: RfqCreate) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail="Select at least one package and one vendor.")
 
     conn = get_conn()
-    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+    proj_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if not proj_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Project not found.")
+    proj = row_to_dict(proj_row)
     org_id = proj["org_id"]
     count = conn.execute("SELECT COUNT(*) FROM rfqs").fetchone()[0]
     rfq_code = f"RFQ-2026-{104 + count + 1}"
@@ -926,8 +992,13 @@ def verify_vendor_magic_link(token: str) -> Dict[str, Any]:
     if not data or not data.get("rfq_id"):
         raise HTTPException(status_code=401, detail="Invalid or expired vendor magic link.")
     conn = get_conn()
-    rfq = row_to_dict(conn.execute("SELECT * FROM rfqs WHERE id = ?", (data["rfq_id"],)).fetchone())
-    vendor = row_to_dict(conn.execute("SELECT id, org_id, name, email, role, specialty, company, avatar_initials, created_at FROM users WHERE id = ?", (data["vendor_id"],)).fetchone())
+    rfq_row = conn.execute("SELECT * FROM rfqs WHERE id = ?", (data["rfq_id"],)).fetchone()
+    vendor_row = conn.execute("SELECT id, org_id, name, email, role, specialty, company, avatar_initials, created_at FROM users WHERE id = ?", (data["vendor_id"],)).fetchone()
+    if not rfq_row or not vendor_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="RFQ invitation or vendor profile not found.")
+    rfq = row_to_dict(rfq_row)
+    vendor = row_to_dict(vendor_row)
     org = row_to_dict(conn.execute("SELECT id, name, slug, brand_color FROM organizations WHERE id = ?", (rfq["org_id"],)).fetchone())
     conn.close()
     bundle = _build_project_bundle(rfq["project_id"])
@@ -1056,9 +1127,18 @@ def submit_quote(payload: QuoteSubmit) -> Dict[str, Any]:
     rfq_dict = row_to_dict(rfq)
     org_id = rfq_dict["org_id"]
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
-    if rfq_dict["due_date"] < today_str and rfq_dict["status"] != "open":
+    if rfq_dict["status"] == "awarded":
         conn.close()
-        raise HTTPException(status_code=400, detail=f"RFQ {rfq_dict['rfq_code']} is past its due date ({rfq_dict['due_date']}).")
+        raise HTTPException(status_code=400, detail=f"RFQ {rfq_dict['rfq_code']} has already been awarded and is closed for revisions.")
+    if rfq_dict["due_date"] < today_str:
+        conn.close()
+        raise HTTPException(status_code=400, detail=f"RFQ {rfq_dict['rfq_code']} is past its due date ({rfq_dict['due_date']}). Revisions are closed.")
+    if not payload.items:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Provide at least one BOQ line rate.")
+    if any(qi.unit_rate < 0 for qi in payload.items):
+        conn.close()
+        raise HTTPException(status_code=400, detail="Unit rates cannot be negative.")
 
     vendor = conn.execute("SELECT * FROM users WHERE id = ?", (payload.vendor_id,)).fetchone()
     if not vendor:
@@ -1131,7 +1211,11 @@ def select_vendors(project_id: str, payload: SelectionCreate) -> Dict[str, Any]:
         raise HTTPException(status_code=400, detail="No vendor awards specified.")
 
     conn = get_conn()
-    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+    proj_row = conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone()
+    if not proj_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Project not found.")
+    proj = row_to_dict(proj_row)
     org_id = proj["org_id"]
     conn.execute("DELETE FROM selections WHERE rfq_id = ?", (payload.rfq_id,))
     selected_at = now_iso()
@@ -1158,7 +1242,11 @@ def select_vendors(project_id: str, payload: SelectionCreate) -> Dict[str, Any]:
 def export_award_payload(rfq_id: str) -> Dict[str, Any]:
     """Structured JSON handoff payload for external PO software (Zoho Books / Tally / ERP)."""
     conn = get_conn()
-    rfq = row_to_dict(conn.execute("SELECT * FROM rfqs WHERE id = ?", (rfq_id,)).fetchone())
+    rfq_row = conn.execute("SELECT * FROM rfqs WHERE id = ?", (rfq_id,)).fetchone()
+    if not rfq_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="RFQ not found.")
+    rfq = row_to_dict(rfq_row)
     project = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (rfq["project_id"],)).fetchone())
     selections = rows_to_dicts(
         conn.execute(

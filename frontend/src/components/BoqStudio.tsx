@@ -307,7 +307,7 @@ export function BoqStudio({
                 key={tab.id}
                 onClick={() => onRouteChange(tab.id)}
                 className={`pressable relative flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors ${
-                  active ? 'text-[#ffffff]' : 'text-[#5e5d59] hover:text-[#141413]'
+                  active ? 'text-[#ffffff] dark:text-[#111112]' : 'text-[#5e5d59] hover:text-[#141413]'
                 }`}
               >
                 {active && (

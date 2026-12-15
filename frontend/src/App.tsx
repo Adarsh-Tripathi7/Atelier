@@ -248,21 +248,17 @@ export function App() {
     created_by: string;
   }) => {
     const orgId = data?.active_organization.id || 'org-meridian';
-    try {
-      const bundle = await createProject({ ...payload, org_id: orgId });
-      setBoqRoute(bundle.project.boq_route);
-      setData((prev) =>
-        prev
-          ? {
-              ...prev,
-              projects: [...prev.projects, bundle.project],
-              active_project: bundle,
-            }
-          : prev,
-      );
-    } catch (e) {
-      alert((e as Error).message);
-    }
+    const bundle = await createProject({ ...payload, org_id: orgId });
+    setBoqRoute(bundle.project.boq_route);
+    setData((prev) =>
+      prev
+        ? {
+            ...prev,
+            projects: [...prev.projects, bundle.project],
+            active_project: bundle,
+          }
+        : prev,
+    );
   };
 
   const handleCreateUser = async (payload: {
@@ -273,12 +269,8 @@ export function App() {
     company: string;
   }) => {
     const orgId = data?.active_organization.id || 'org-meridian';
-    try {
-      const user = await createUser({ ...payload, org_id: orgId });
-      setData((prev) => (prev ? { ...prev, users: [...prev.users, user] } : prev));
-    } catch (e) {
-      alert((e as Error).message);
-    }
+    const user = await createUser({ ...payload, org_id: orgId });
+    setData((prev) => (prev ? { ...prev, users: [...prev.users, user] } : prev));
   };
 
   const handleLaunchBoqRoute = (route: BoqRoute) => {
@@ -534,7 +526,6 @@ export function App() {
 
             <div className="hidden items-center gap-2 text-[12.5px] text-[#1d1d1f] sm:inline-flex">
               <span
-                style={undefined}
                 className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1d1d1f] text-[10px] font-semibold text-white dark:bg-[#3a3a42] dark:text-[#f5f5f7]"
               >
                 {session.user.avatar_initials}

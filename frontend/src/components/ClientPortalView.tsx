@@ -31,6 +31,7 @@ export function ClientPortalView({
 }: ClientPortalViewProps) {
   const [note, setNote] = useState('');
   const [approving, setApproving] = useState(false);
+  const [approvalError, setApprovalError] = useState<string | null>(null);
 
   if (!bundle) {
     return (
@@ -48,6 +49,7 @@ export function ClientPortalView({
   const handleApprove = async () => {
     if (!portal) return;
     setApproving(true);
+    setApprovalError(null);
     try {
       const approvalText = note || 'Approved commercial recommendations for PO execution.';
       if (isIsolated && onIsolatedUpdate) {
@@ -67,6 +69,8 @@ export function ClientPortalView({
         );
         onBootstrapUpdate(updated);
       }
+    } catch (err) {
+      setApprovalError((err as Error).message);
     } finally {
       setApproving(false);
     }
@@ -225,6 +229,12 @@ export function ClientPortalView({
               </span>
             )}
           </div>
+
+          {approvalError && (
+            <div className="mt-4 rounded-xl border border-[#c13515]/30 bg-[#fef2f2] px-4 py-2.5 text-[13px] text-[#c13515]">
+              {approvalError}
+            </div>
+          )}
 
           {!portal.client_approved_at ? (
             <div className="mt-4 flex flex-wrap items-center gap-3">

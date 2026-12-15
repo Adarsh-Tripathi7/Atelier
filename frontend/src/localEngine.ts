@@ -721,12 +721,24 @@ export function localCreateUser(payload: {
     throw new Error(`${plan.name} limit reached (${plan.limits.max_team_seats} team seats). Upgrade to add more.`);
   }
 
+  const normalizedEmail = payload.email.trim().toLowerCase();
+  if (!payload.name.trim() || !normalizedEmail) {
+    throw new Error('Name and email are required.');
+  }
+  const dup =
+    payload.role !== 'Vendor'
+      ? state.users.some((u) => u.email.toLowerCase() === normalizedEmail)
+      : state.users.some((u) => u.org_id === oid && u.email.toLowerCase() === normalizedEmail);
+  if (dup) {
+    throw new Error(`A user with email '${normalizedEmail}' already exists.`);
+  }
+
   const initials = payload.name.trim().split(/\s+/).map((p) => p[0]?.toUpperCase() || '').join('').slice(0, 2) || 'TM';
   const user: User = {
     id: uid('u'),
     org_id: oid,
     name: payload.name.trim(),
-    email: payload.email.trim(),
+    email: normalizedEmail,
     role: payload.role as User['role'],
     specialty: payload.specialty.trim(),
     company: payload.company.trim(),
@@ -735,6 +747,10 @@ export function localCreateUser(payload: {
     created_at: nowIso(),
   };
   state.users.push(user);
+  if (user.role !== 'Vendor') {
+    if (!state.passwords) state.passwords = {};
+    state.passwords[normalizedEmail] = 'atelier2026';
+  }
   addAudit(state, oid, 'Admin', 'user_onboarded', `Added ${user.name} (${user.role}).`);
   saveState(state);
   return user;
@@ -852,7 +868,16 @@ export function localCopyPastePackage(
   },
 ): ProjectBundle {
   const state = loadState();
-  const proj = state.projects.find((p) => p.id === projectId)!;
+  const proj = state.projects.find((p) => p.id === projectId);
+  if (!proj) throw new Error('Project not found.');
+  if (!payload.package_name.trim() || !payload.lines.length) {
+    throw new Error('Package name and at least one line item are required.');
+  }
+  payload.lines.forEach((line, i) => {
+    if (!line.description.trim() || !line.unit.trim() || line.quantity <= 0) {
+      throw new Error(`Line ${i + 1}: description, positive quantity, and unit are required.`);
+    }
+  });
   const oid = proj.org_id || state.organizations[0].id;
   const created = nowIso();
   const pkgId = uid('pkg');
@@ -895,6 +920,9 @@ export async function localUploadExcelBoq(projectId: string, file: File): Promis
   const wb = XLSX.read(buf, { type: 'array' });
   const ws = wb.Sheets[wb.SheetNames[0]];
   const rows = XLSX.utils.sheet_to_json<unknown[]>(ws, { header: 1 });
+  if (!rows.length || rows.length < 2) {
+    throw new Error('Uploaded Excel file contains no BOQ data rows.');
+  }
   const headers = (rows[0] || []).map((c) => String(c || '').toLowerCase());
 
   const findCol = (matchers: string[], fallback: number) => {
@@ -922,8 +950,13 @@ export async function localUploadExcelBoq(projectId: string, file: File): Promis
       package_name: String(r[cPkg] ?? ''),
     }));
 
+  if (!rawRows.length) {
+    throw new Error('Uploaded Excel file contains no non-empty BOQ rows.');
+  }
+
   const state = loadState();
-  const proj = state.projects.find((p) => p.id === projectId)!;
+  const proj = state.projects.find((p) => p.id === projectId);
+  if (!proj) throw new Error('Project not found.');
   const oid = proj.org_id || state.organizations[0].id;
   state.boq_items = state.boq_items.filter((i) => !(i.project_id === projectId && !i.package_id));
   const validated = validateBoqDraft(oid, projectId, 'excel', rawRows);
@@ -964,7 +997,17 @@ export async function localUploadAiBoq(
   }
 
   if (opts.file && opts.file.name.toLowerCase().endsWith('.xlsx')) {
-    return localUploadExcelBoq(projectId, opts.file);
+    await localUploadExcelBoq(projectId, opts.file);
+    const s = loadState();
+    const o = s.organizations.find((x) => x.id === oid);
+    const p = s.projects.find((x) => x.id === projectId);
+    if (o) o.ai_boq_used += 1;
+    if (p) p.boq_route = 'ai_upload';
+    s.boq_items.forEach((b) => {
+      if (b.project_id === projectId && !b.package_id) b.source_route = 'ai_upload';
+    });
+    saveState(s);
+    return buildBundle(s, projectId);
   }
   const text = opts.file ? await opts.file.text() : opts.rawText || '';
   const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
@@ -1173,6 +1216,18 @@ export function localSubmitQuote(payload: {
   const state = loadState();
   const rfq = state.rfqs.find((r) => r.rfq_code.toUpperCase() === payload.rfq_code.trim().toUpperCase());
   if (!rfq) throw new Error(`No RFQ matched code '${payload.rfq_code}'`);
+  if (rfq.status === 'awarded') {
+    throw new Error(`RFQ ${rfq.rfq_code} has already been awarded and is closed for revisions.`);
+  }
+  if (rfq.due_date < todayDate()) {
+    throw new Error(`RFQ ${rfq.rfq_code} is past its due date (${rfq.due_date}). Revisions are closed.`);
+  }
+  if (!payload.items.length) {
+    throw new Error('Provide at least one BOQ line rate.');
+  }
+  if (payload.items.some((i) => i.unit_rate < 0)) {
+    throw new Error('Unit rates cannot be negative.');
+  }
   const vendor = state.users.find((u) => u.id === payload.vendor_id);
   if (!vendor) throw new Error('Vendor not found.');
   const proj = state.projects.find((p) => p.id === rfq.project_id)!;
@@ -1485,8 +1540,9 @@ export async function localUploadQuoteExcel(
     if (r.some((v) => String(v || '').toLowerCase().includes('grand total'))) break;
     const rawRate = r[cRate];
     if (rawRate === null || rawRate === undefined || String(rawRate).trim() === '') continue;
-    const rate = Number(String(rawRate).replace(/,/g, '').trim());
-    if (Number.isNaN(rate)) continue;
+    const cleanedRate = String(rawRate).replace(/(?:inr|rs\.?|[₹$,\s])/gi, '').trim();
+    const rate = Number(cleanedRate);
+    if (Number.isNaN(rate) || rate < 0) continue;
 
     const refId = String(r[cId] || '').trim();
     const code = String(r[cCode] || '').trim().toLowerCase();

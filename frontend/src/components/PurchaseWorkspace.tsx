@@ -175,7 +175,9 @@ export function PurchaseWorkspace({
       window.open(`mailto:${encodeURIComponent(vendor.email)}?subject=${subject}&body=${body}`, '_blank');
     } else {
       const text = encodeURIComponent(msgBody);
-      window.open(`https://wa.me/?text=${text}`, '_blank');
+      const digits = (vendor.phone || '').replace(/\D/g, '');
+      const waUrl = digits ? `https://wa.me/${digits}?text=${text}` : `https://wa.me/?text=${text}`;
+      window.open(waUrl, '_blank');
     }
 
     setDispatched((prev) => {
@@ -191,11 +193,16 @@ export function PurchaseWorkspace({
 
   const handleCopyVendorLink = async (vendor: User) => {
     if (!activeRfq) return;
-    const res = await createVendorMagicLink(activeRfq.id, vendor.id, 'Email');
-    const url = `${window.location.origin}${window.location.pathname}?vendor_token=${encodeURIComponent(res.vendor_magic_token)}`;
-    await navigator.clipboard?.writeText(url);
-    setFeedback(`Copied private Vendor Portal link for ${vendor.name} (${activeRfq.rfq_code}).`);
-    setTimeout(() => setFeedback(null), 4000);
+    try {
+      const res = await createVendorMagicLink(activeRfq.id, vendor.id, 'Email');
+      const url = `${window.location.origin}${window.location.pathname}?vendor_token=${encodeURIComponent(res.vendor_magic_token)}`;
+      await navigator.clipboard?.writeText(url);
+      setFeedback(`Copied private Vendor Portal link for ${vendor.name} (${activeRfq.rfq_code}).`);
+      setTimeout(() => setFeedback(null), 4000);
+    } catch (e) {
+      setFeedback((e as Error).message);
+      setTimeout(() => setFeedback(null), 5000);
+    }
   };
 
   const handleReturnedExcelUpload = async (file: File) => {
@@ -248,6 +255,9 @@ export function PurchaseWorkspace({
       if (updated.rfqs.length) setSelectedRfqId(updated.rfqs[0].id);
       setFeedback('RFQ created with unique tracking code.');
       setTimeout(() => setFeedback(null), 3500);
+    } catch (err) {
+      setFeedback((err as Error).message);
+      setTimeout(() => setFeedback(null), 5000);
     } finally {
       setCreatingRfq(false);
     }
@@ -301,6 +311,9 @@ export function PurchaseWorkspace({
       onBundleUpdated(updated);
       setFeedback('Vendor selection saved. Ready for external PO software handoff.');
       setTimeout(() => setFeedback(null), 4000);
+    } catch (err) {
+      setFeedback((err as Error).message);
+      setTimeout(() => setFeedback(null), 5000);
     } finally {
       setSavingAward(false);
     }
@@ -994,7 +1007,9 @@ export function PurchaseWorkspace({
                           const a = document.createElement('a');
                           a.href = url;
                           a.download = `${activeRfq.rfq_code}_PO_Handoff.json`;
+                          document.body.appendChild(a);
                           a.click();
+                          a.remove();
                           setTimeout(() => URL.revokeObjectURL(url), 1000);
                         }}
                         className="pressable mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#c2c0b6] bg-white px-3 py-1 text-[11.5px] font-medium text-[#141413] hover:border-[#141413]"

@@ -156,6 +156,8 @@ def generate_excel_template(with_errors: bool = False) -> bytes:
 def parse_excel_boq(file_bytes: bytes) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
     wb = openpyxl.load_workbook(io.BytesIO(file_bytes), data_only=True)
     ws = wb.active
+    if ws is None or ws.max_row < 2:
+        raise ValueError("Uploaded Excel file contains no BOQ data rows.")
 
     raw_headers = [str(cell.value or "").strip().lower() for cell in ws[1]]
     col_map: Dict[str, int] = {}
@@ -193,6 +195,9 @@ def parse_excel_boq(file_bytes: bytes) -> Tuple[List[Dict[str, Any]], List[Dict[
                 "package_name": cell("package_name", 5) or "",
             }
         )
+
+    if not extracted:
+        raise ValueError("Uploaded Excel file contains no non-empty BOQ rows.")
 
     return validate_rows(extracted)
 
@@ -492,8 +497,11 @@ def parse_filled_rfq_excel(file_bytes: bytes) -> Dict[str, Any]:
         raw_rate = val("unit_rate", 6)
         if raw_rate is None or str(raw_rate).strip() == "":
             continue
+        cleaned_rate = re.sub(r"(?i)(?:inr|rs\.?|[₹$,\s])", "", str(raw_rate)).strip()
         try:
-            unit_rate = float(str(raw_rate).replace(",", "").strip())
+            unit_rate = float(cleaned_rate)
+            if unit_rate < 0:
+                continue
         except ValueError:
             continue
 

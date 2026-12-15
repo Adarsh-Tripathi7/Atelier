@@ -68,11 +68,11 @@ export function AdminWorkspace({
   const [creatingUser, setCreatingUser] = useState(false);
 
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
-  const [toast, setToast] = useState<string | null>(null);
+  const [toast, setToast] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
 
-  const showToast = (msg: string) => {
-    setToast(msg);
-    setTimeout(() => setToast(null), 3200);
+  const showToast = (msg: string, type: 'ok' | 'err' = 'ok') => {
+    setToast({ type, msg });
+    setTimeout(() => setToast(null), 4000);
   };
 
   const handleProjectSubmit = async (e: React.FormEvent) => {
@@ -92,6 +92,8 @@ export function AdminWorkspace({
       setClient('');
       setLocation('');
       showToast('Project created and set active.');
+    } catch (err) {
+      showToast((err as Error).message, 'err');
     } finally {
       setCreatingProj(false);
     }
@@ -113,6 +115,8 @@ export function AdminWorkspace({
       setUserEmail('');
       setUserSpecialty('');
       showToast(`Onboarded ${userName} (${userRole}).`);
+    } catch (err) {
+      showToast((err as Error).message, 'err');
     } finally {
       setCreatingUser(false);
     }
@@ -141,10 +145,14 @@ export function AdminWorkspace({
           <motion.div
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center gap-2 rounded-full bg-[#141413] px-4 py-1.5 text-[13px] font-medium text-[#ffffff]"
+            className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-medium ${
+              toast.type === 'err'
+                ? 'border border-[#c13515]/30 bg-[#fef2f2] text-[#c13515]'
+                : 'bg-[#141413] text-[#ffffff]'
+            }`}
           >
-            <Check className="h-3.5 w-3.5 text-[#34d399]" />
-            {toast}
+            <Check className={`h-3.5 w-3.5 ${toast.type === 'err' ? 'text-[#c13515]' : 'text-[#34d399]'}`} />
+            {toast.msg}
           </motion.div>
         )}
       </div>
