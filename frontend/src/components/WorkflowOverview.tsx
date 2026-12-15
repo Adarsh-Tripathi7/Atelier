@@ -290,7 +290,7 @@ export function WorkflowOverview({
       </section>
 
       {/* Dark Contrast Band (Anthropic / Apple alternating surface rhythm) */}
-      <section className="-mx-4 rounded-2xl bg-[#141413] px-6 py-12 text-[#ffffff] sm:mx-0 sm:px-10">
+      <section className="dark-band -mx-4 rounded-2xl bg-[#141413] px-6 py-12 text-[#ffffff] sm:mx-0 sm:px-10">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[#3d3d3a] pb-6">
           <div>
             <div className="text-[13px] font-medium text-[#b0aea5]">

@@ -1,5 +1,7 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @theme {
   --font-sans: 'Plus Jakarta Sans Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   --font-serif: 'Fraunces Variable', Georgia, serif;
@@ -8,47 +10,47 @@
 
 @layer base {
   :root {
-    /* Luminous Coral White architectural palette */
     --canvas: #fdfbfa;
     --canvas-pure: #ffffff;
     --canvas-parchment: #f9f4f2;
     --surface-card: #f9f4f2;
     --surface-strong: #f3ece9;
     --surface-dark: #141413;
-    --surface-charcoal: #222222;
-    --surface-tile: #272729;
 
     --ink: #1d1d1f;
-    --ink-apple: #1d1d1f;
     --ink-muted: #6a6a6a;
     --ink-subtle: #86868b;
-    --ink-faint: #aeaeb2;
-
     --hairline: #ede6e3;
-    --hairline-strong: #ddd4d0;
-    --hairline-dark: #3d3d3a;
+  }
 
-    --accent-rausch: #ff385c;
-    --accent-rausch-active: #e00b41;
-    --accent-blue: #0066cc;
-    --accent-blue-dark: #2997ff;
-    --semantic-error: #c13515;
-    --semantic-success: #1b6b46;
-    --semantic-amber: #a15c07;
+  html.dark {
+    color-scheme: dark;
+    --canvas: #111112;
+    --canvas-pure: #1c1c1e;
+    --canvas-parchment: #18181a;
+    --surface-card: #1c1c1e;
+    --surface-strong: #262629;
+    --surface-dark: #0a0a0b;
+
+    --ink: #f5f5f7;
+    --ink-muted: #a1a1a6;
+    --ink-subtle: #8e8e93;
+    --hairline: #2c2c30;
   }
 
   html {
     font-family: var(--font-sans);
-    background-color: #fdfbfa;
+    background-color: var(--canvas);
     color: var(--ink);
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    transition: background-color 220ms ease, color 220ms ease;
   }
 
   body {
     margin: 0;
-    background-color: #fdfbfa;
+    background-color: var(--canvas);
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: 15.5px;
@@ -99,32 +101,114 @@
   transform: scale(0.96);
 }
 
-/* Frosted sticky header in luminous coral white */
+/* Frosted sticky header */
 .frosted-subnav {
   background-color: rgba(253, 251, 250, 0.88);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
 }
+html.dark .frosted-subnav {
+  background-color: rgba(17, 17, 18, 0.85);
+}
 
-/* Single tier subtle floating shadow from Airbnb/Apple spec */
+/* Single tier subtle floating shadow */
 .surface-float {
   box-shadow:
     rgba(20, 20, 19, 0.04) 0 0 0 1px,
     rgba(20, 20, 19, 0.05) 0 4px 12px 0,
     rgba(20, 20, 19, 0.08) 0 12px 28px 0;
 }
+html.dark .surface-float {
+  box-shadow:
+    rgba(255, 255, 255, 0.06) 0 0 0 1px,
+    rgba(0, 0, 0, 0.45) 0 10px 30px 0;
+}
+
+/* Clean semantic Dark Mode mapping across all surfaces, hairlines, and ink colors */
+html.dark .bg-\[\#fdfbfa\] { background-color: #111112 !important; }
+html.dark .bg-white,
+html.dark .bg-\[\#ffffff\] { background-color: #1c1c1e !important; }
+html.dark .bg-\[\#f9f4f2\],
+html.dark .bg-\[\#f7f7f7\],
+html.dark .bg-\[\#f5f5f7\] { background-color: #232326 !important; }
+html.dark .bg-\[\#f3ece9\],
+html.dark .bg-\[\#f0f0f0\],
+html.dark .bg-\[\#f2f2f2\] { background-color: #2c2c30 !important; }
+
+html.dark .hover\:bg-\[\#f7f7f7\]:hover,
+html.dark .hover\:bg-\[\#f9f4f2\]:hover,
+html.dark .hover\:bg-\[\#fdfbfa\]:hover { background-color: #26262a !important; }
+html.dark .hover\:bg-\[\#f0f0f0\]:hover,
+html.dark .hover\:bg-\[\#f3ece9\]:hover { background-color: #323236 !important; }
+
+html.dark .border-\[\#ede6e3\],
+html.dark .border-\[\#e5e5e5\],
+html.dark .border-\[\#ebebeb\],
+html.dark .border-\[\#f0f0f0\],
+html.dark .border-\[\#f3ece9\] { border-color: #2c2c30 !important; }
+html.dark .border-\[\#c2c0b6\],
+html.dark .border-\[\#d2d2d7\] { border-color: #3e3e44 !important; }
+html.dark .divide-\[\#ede6e3\] > :not(:last-child),
+html.dark .divide-\[\#e5e5e5\] > :not(:last-child),
+html.dark .divide-\[\#ebebeb\] > :not(:last-child) { border-color: #2c2c30 !important; }
+
+html.dark .text-\[\#141413\],
+html.dark .text-\[\#1d1d1f\],
+html.dark .text-\[\#222222\] { color: #f5f5f7 !important; }
+html.dark .text-\[\#30302e\],
+html.dark .text-\[\#3a3a3c\] { color: #d1d1d6 !important; }
+html.dark .text-\[\#5e5d59\],
+html.dark .text-\[\#6a6a6a\] { color: #a1a1a6 !important; }
+html.dark .text-\[\#87867f\],
+html.dark .text-\[\#86868b\] { color: #8e8e93 !important; }
+html.dark .text-\[\#0066cc\] { color: #2997ff !important; }
+
+/* Dark primary ink buttons invert cleanly to luminous light pill in dark mode */
+html.dark .bg-\[\#141413\]:not(.dark-band) {
+  background-color: #f5f5f7 !important;
+  color: #111112 !important;
+}
+html.dark .bg-\[\#141413\]:not(.dark-band) .text-white,
+html.dark .bg-\[\#141413\]:not(.dark-band) .text-\[\#ffffff\],
+html.dark .bg-\[\#141413\]:not(.dark-band) .text-\[\#faf9f5\] {
+  color: #111112 !important;
+}
+html.dark .bg-\[\#1d1d1f\] {
+  background-color: #f5f5f7 !important;
+  color: #111112 !important;
+}
+html.dark .dark-band {
+  background-color: #18181b !important;
+  border: 1px solid #2c2c30 !important;
+  color: #f5f5f7 !important;
+}
+html.dark .dark-band .text-white {
+  color: #ffffff !important;
+}
+
+/* Semantic badge dark surface adaptations */
+html.dark .bg-\[\#eef7f2\] { background-color: rgba(52, 211, 153, 0.14) !important; }
+html.dark .bg-\[\#eef7f2\]\/55,
+html.dark .bg-\[\#eef7f2\]\/50 { background-color: rgba(52, 211, 153, 0.10) !important; }
+html.dark .text-\[\#1b6b46\] { color: #6ee7b7 !important; }
+html.dark .bg-\[\#fef2f2\] { background-color: rgba(248, 113, 113, 0.14) !important; }
+html.dark .text-\[\#c13515\] { color: #fca5a5 !important; }
+html.dark .bg-\[\#f0f6fc\] { background-color: rgba(41, 151, 255, 0.14) !important; }
+html.dark .bg-\[\#fef3c7\],
+html.dark .bg-\[\#fef9ec\] { background-color: rgba(251, 191, 36, 0.14) !important; }
+html.dark .text-\[\#7c4606\] { color: #fcd34d !important; }
 
 ::-webkit-scrollbar {
   width: 7px;
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #fdfbfa;
+  background: var(--canvas);
 }
 ::-webkit-scrollbar-thumb {
   background: #e5dcd8;
   border-radius: 9999px;
 }
-::-webkit-scrollbar-thumb:hover {
-  background: #cbbdb7;
+html.dark ::-webkit-scrollbar-thumb {
+  background: #3a3a3f;
 }

@@ -15,6 +15,7 @@ import {
 } from 'lucide-react';
 import type { AuthSession, BootstrapPayload, PortalMode } from '../types';
 import { AtelierLogo } from './AtelierLogo';
+import { ThemeToggle } from './ThemeToggle';
 import {
   forgotPassword,
   googleSignIn,
@@ -332,10 +333,13 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
     <div className="min-h-screen bg-[#fdfbfa] px-4 py-10 sm:px-8">
       <div className="mx-auto max-w-[1080px]">
         <div className="flex items-center justify-between border-b border-[#e5e5e5] pb-5">
-          <AtelierLogo tone="on-light" size={30} />
-          <span className="text-[12px] text-[#5e5d59]">
-            Interior Procurement & Rate Intelligence
-          </span>
+          <AtelierLogo size={30} />
+          <div className="flex items-center gap-3">
+            <span className="hidden text-[12px] text-[#5e5d59] sm:inline">
+              Interior Procurement & Rate Intelligence
+            </span>
+            <ThemeToggle />
+          </div>
         </div>
 
         <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
@@ -368,7 +372,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                     type="button"
                     disabled={busy}
                     onClick={() => void handleQuickDemo('meera@ateliermeridian.in', 'super_admin')}
-                    className="pressable flex w-full items-center justify-between rounded-xl border border-[#141413] bg-[#141413] px-4 py-3 text-left text-white hover:bg-[#30302e]"
+                    className="dark-band pressable flex w-full items-center justify-between rounded-xl border border-[#141413] bg-[#141413] px-4 py-3 text-left text-white hover:bg-[#30302e]"
                   >
                     <div>
                       <div className="flex items-center gap-2 text-[13px] font-semibold">

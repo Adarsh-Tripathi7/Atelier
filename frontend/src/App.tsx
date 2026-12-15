@@ -43,6 +43,7 @@ import type {
 import { AuthGate } from './components/AuthGate';
 import { AtelierLogo } from './components/AtelierLogo';
 import { HeaderDropdown } from './components/HeaderDropdown';
+import { ThemeToggle } from './components/ThemeToggle';
 import { WorkflowOverview } from './components/WorkflowOverview';
 import { AdminWorkspace } from './components/AdminWorkspace';
 import { BoqStudio } from './components/BoqStudio';
@@ -348,14 +349,17 @@ export function App() {
         <header className="frosted-subnav sticky top-0 z-30 border-b border-[#e5e5e5]">
           <div className="mx-auto flex h-16 max-w-[1160px] items-center justify-between px-4 sm:px-8">
             <div className="flex items-center gap-3">
-              <AtelierLogo tone="on-light" size={24} showWordmark={false} />
+              <AtelierLogo size={24} showWordmark={false} />
               <span className="text-[15px] font-semibold text-[#141413]">{isolatedClient.organization.name}</span>
               <span className="text-[#c2c0b6]">/</span>
               <span className="text-[13px] text-[#5e5d59]">Client Portal</span>
             </div>
-            <span className="rounded-full border border-[#e5e5e5] bg-white px-3.5 py-1 text-[12px] font-medium text-[#30302e]">
-              {isolatedClient.portal.client_name}
-            </span>
+            <div className="flex items-center gap-3">
+              <ThemeToggle />
+              <span className="rounded-full border border-[#e5e5e5] bg-white px-3.5 py-1 text-[12px] font-medium text-[#30302e]">
+                {isolatedClient.portal.client_name}
+              </span>
+            </div>
           </div>
         </header>
         <main className="mx-auto max-w-[1160px] px-4 pt-8 sm:px-8">
@@ -400,14 +404,17 @@ export function App() {
         <header className="frosted-subnav sticky top-0 z-30 border-b border-[#e5e5e5]">
           <div className="mx-auto flex h-16 max-w-[1160px] items-center justify-between px-4 sm:px-8">
             <div className="flex items-center gap-3">
-              <AtelierLogo tone="on-light" size={24} showWordmark={false} />
+              <AtelierLogo size={24} showWordmark={false} />
               <span className="text-[15px] font-semibold text-[#141413]">{isolatedVendor.organization.name}</span>
               <span className="text-[#c2c0b6]">/</span>
               <span className="text-[13px] text-[#5e5d59]">Vendor Quote Portal</span>
             </div>
-            <span className="font-mono-index rounded-full border border-[#e5e5e5] bg-white px-3.5 py-1 text-[12px] font-medium text-[#141413]">
-              {isolatedVendor.rfq_code}
-            </span>
+            <div className="flex items-center gap-3">
+              <ThemeToggle />
+              <span className="font-mono-index rounded-full border border-[#e5e5e5] bg-white px-3.5 py-1 text-[12px] font-medium text-[#141413]">
+                {isolatedVendor.rfq_code}
+              </span>
+            </div>
           </div>
         </header>
         <main className="mx-auto max-w-[1160px] px-4 pt-8 sm:px-8">
@@ -468,7 +475,7 @@ export function App() {
         {/* Row 1: Brand, Org/Project Switcher & User Session */}
         <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
-            <AtelierLogo tone="on-light" size={24} />
+            <AtelierLogo size={24} />
 
             {session.mode === 'super_admin' && organizations.length > 0 && activeOrg ? (
               <div className="flex items-center gap-1">
@@ -526,7 +533,7 @@ export function App() {
             <div className="hidden h-4 w-px bg-[#ede6e3] sm:block" />
 
             <div className="hidden items-center gap-2 text-[12.5px] text-[#1d1d1f] sm:inline-flex">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1d1d1f] text-[10px] font-semibold text-white">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1d1d1f] text-[10px] font-semibold text-white dark:bg-[#f5f5f7] dark:text-[#111112]">
                 {session.user.avatar_initials}
               </span>
               <span className="font-medium">{session.user.name}</span>
@@ -541,6 +548,8 @@ export function App() {
                 Reset
               </button>
             )}
+
+            <ThemeToggle />
 
             <button
               type="button"
@@ -821,7 +830,7 @@ export function App() {
       )}
 
       {/* Anthropic Near-Black Editorial Footer */}
-      <footer className="mt-auto bg-[#141413] text-[#ffffff]">
+      <footer className="dark-band mt-auto bg-[#141413] text-[#ffffff]">
         <div className="mx-auto max-w-[1280px] px-4 py-10 sm:px-8">
           <div className="flex flex-wrap items-center justify-between gap-4 text-[12px] text-[#87867f]">
             <span>Atelier RFQ · Role-Isolated Multi-Tenant & Single-Client SaaS</span>
