@@ -119,19 +119,19 @@ export function ClientPortalView({
 
         {/* Summary Metrics */}
         <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <div className="rounded-xl bg-[#ffffff] p-4">
+          <div className="rounded-xl border border-[#e5e5e5] bg-[#f7f7f7] p-4">
             <div className="text-[12px] text-[#5e5d59]">Trade Packages</div>
             <div className="tabular-nums mt-1 text-[22px] font-semibold text-[#141413]">{packages.length}</div>
           </div>
-          <div className="rounded-xl bg-[#ffffff] p-4">
+          <div className="rounded-xl border border-[#e5e5e5] bg-[#f7f7f7] p-4">
             <div className="text-[12px] text-[#5e5d59]">BOQ Line Items</div>
             <div className="tabular-nums mt-1 text-[22px] font-semibold text-[#141413]">{boq_items.length}</div>
           </div>
-          <div className="rounded-xl bg-[#ffffff] p-4">
+          <div className="rounded-xl border border-[#e5e5e5] bg-[#f7f7f7] p-4">
             <div className="text-[12px] text-[#5e5d59]">Active RFQs</div>
             <div className="tabular-nums mt-1 text-[22px] font-semibold text-[#141413]">{rfqs.length}</div>
           </div>
-          <div className="rounded-xl bg-[#ffffff] p-4">
+          <div className="rounded-xl border border-[#e5e5e5] bg-[#f7f7f7] p-4">
             <div className="text-[12px] text-[#5e5d59]">Finalized Awards</div>
             <div className="tabular-nums mt-1 text-[22px] font-semibold text-[#1b6b46]">{selections.length}</div>
           </div>
