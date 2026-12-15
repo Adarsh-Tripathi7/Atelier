@@ -1,3 +1,4 @@
+import base64
 import json
 import uuid
 from datetime import datetime, timezone
@@ -8,8 +9,9 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import Response
 from pydantic import BaseModel
 
+from auth import create_token, hash_password, verify_password, verify_token
+from billing import get_plan, list_plans
 from boq_engine import (
-    ai_draft_boq_from_file,
     generate_excel_template,
     generate_rfq_excel,
     normalize_key,
@@ -18,8 +20,9 @@ from boq_engine import (
     validate_rows,
 )
 from db import get_conn, init_db, row_to_dict, rows_to_dicts
+from integrations import gemini_extract_boq, send_rfq_email, send_rfq_whatsapp
 
-app = FastAPI(title="Atelier RFQ System API", version="1.0.0")
+app = FastAPI(title="Atelier RFQ SaaS API", version="2.0.0")
 
 app.add_middleware(
     CORSMiddleware,
@@ -39,7 +42,61 @@ def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
 
+def _log_audit(conn: Any, org_id: str, actor_name: str, action: str, details: str) -> None:
+    conn.execute(
+        "INSERT INTO audit_logs (id, org_id, actor_name, action, details, created_at) VALUES (?, ?, ?, ?, ?, ?)",
+        (f"aud-{uuid.uuid4().hex[:8]}", org_id, actor_name, action, details, now_iso()),
+    )
+
+
 # --- Pydantic Schemas ---
+
+class SignupPayload(BaseModel):
+    org_name: str
+    admin_name: str
+    email: str
+    password: str
+    plan_id: str = "multi_studio"
+    portal_mode: str = "multi_client"
+
+
+class LoginPayload(BaseModel):
+    email: str
+    password: str
+
+
+class SubscriptionUpdate(BaseModel):
+    plan_id: str
+    portal_mode: str
+    brand_color: str = "#ff385c"
+    custom_domain: str = ""
+
+
+class ClientPortalCreate(BaseModel):
+    project_id: str
+    client_name: str
+    show_vendor_names: bool = True
+    show_unit_rates: bool = True
+    allow_client_approval: bool = True
+
+
+class ClientApprovalPayload(BaseModel):
+    token: str
+    note: str = ""
+
+
+class DispatchRequest(BaseModel):
+    vendor_id: str
+    channel: str  # Email | WhatsApp
+
+
+class InboundWebhookPayload(BaseModel):
+    sender_email: str = ""
+    sender_phone: str = ""
+    filename: str = "quote.xlsx"
+    file_base64: str
+    channel: str = "Email"
+
 
 class UserCreate(BaseModel):
     name: str
@@ -47,6 +104,8 @@ class UserCreate(BaseModel):
     role: str
     specialty: str = ""
     company: str = "Atelier Meridian"
+    phone: str = ""
+    org_id: str = "org-meridian"
 
 
 class ProjectCreate(BaseModel):
@@ -56,6 +115,7 @@ class ProjectCreate(BaseModel):
     area_sqft: int = 2500
     boq_route: str = "excel"
     created_by: str = "u-admin-1"
+    org_id: str = "org-meridian"
 
 
 class CopyPasteLine(BaseModel):
@@ -103,8 +163,10 @@ class QuoteItemInput(BaseModel):
 class QuoteSubmit(BaseModel):
     rfq_code: str
     vendor_id: str
-    channel: str  # Portal | Email | WhatsApp
+    channel: str
     notes: str = ""
+    gst_percent: float = 18.0
+    freight_amount: float = 0.0
     items: List[QuoteItemInput]
 
 
@@ -118,7 +180,7 @@ class SelectionItem(BaseModel):
 
 class SelectionCreate(BaseModel):
     rfq_id: str
-    mode: str  # package | split_line
+    mode: str
     awards: List[SelectionItem]
 
 
@@ -193,25 +255,48 @@ def _build_project_bundle(project_id: str) -> Dict[str, Any]:
     }
 
 
-# --- Endpoints ---
-
-@app.get("/api/health")
-def health() -> Dict[str, str]:
-    return {"status": "ok", "engine": "Python FastAPI + SQLite + openpyxl"}
-
-
-@app.get("/api/bootstrap")
-def bootstrap(project_id: Optional[str] = None) -> Dict[str, Any]:
+def _bootstrap_for_org(org_id: Optional[str] = None, project_id: Optional[str] = None) -> Dict[str, Any]:
     conn = get_conn()
-    users = rows_to_dicts(conn.execute("SELECT * FROM users ORDER BY created_at ASC").fetchall())
-    projects = rows_to_dicts(conn.execute("SELECT * FROM projects ORDER BY created_at ASC").fetchall())
-    history = rows_to_dicts(conn.execute("SELECT * FROM price_history ORDER BY recorded_at DESC").fetchall())
+    orgs = rows_to_dicts(conn.execute("SELECT * FROM organizations ORDER BY created_at ASC").fetchall())
+    active_org = next((o for o in orgs if o["id"] == org_id), orgs[0] if orgs else None)
+    oid = active_org["id"] if active_org else "org-meridian"
+
+    users = rows_to_dicts(
+        conn.execute(
+            "SELECT id, org_id, name, email, role, specialty, company, phone, avatar_initials, created_at FROM users WHERE org_id = ? ORDER BY created_at ASC",
+            (oid,),
+        ).fetchall()
+    )
+    projects = rows_to_dicts(
+        conn.execute("SELECT * FROM projects WHERE org_id = ? ORDER BY created_at ASC", (oid,)).fetchall()
+    )
+    history = rows_to_dicts(
+        conn.execute("SELECT * FROM price_history WHERE org_id = ? ORDER BY recorded_at DESC", (oid,)).fetchall()
+    )
+    client_portals = rows_to_dicts(
+        conn.execute(
+            """SELECT cp.*, p.name as project_name
+               FROM client_portals cp JOIN projects p ON cp.project_id = p.id
+               WHERE cp.org_id = ? ORDER BY cp.created_at DESC""",
+            (oid,),
+        ).fetchall()
+    )
+    audit_logs = rows_to_dicts(
+        conn.execute("SELECT * FROM audit_logs WHERE org_id = ? ORDER BY created_at DESC LIMIT 20", (oid,)).fetchall()
+    )
     conn.close()
 
-    active_id = project_id or (projects[0]["id"] if projects else None)
-    active_bundle = _build_project_bundle(active_id) if active_id else None
+    active_pid = project_id if any(p["id"] == project_id for p in projects) else (projects[0]["id"] if projects else None)
+    active_bundle = _build_project_bundle(active_pid) if active_pid else None
+    plan = get_plan(active_org["plan_id"]) if active_org else get_plan("multi_studio")
 
     return {
+        "organizations": orgs,
+        "active_organization": active_org,
+        "active_plan": plan,
+        "plans": list_plans(),
+        "client_portals": client_portals,
+        "audit_logs": audit_logs,
         "users": users,
         "projects": projects,
         "active_project": active_bundle,
@@ -219,19 +304,187 @@ def bootstrap(project_id: Optional[str] = None) -> Dict[str, Any]:
     }
 
 
+# --- Core Endpoints ---
+
+@app.get("/api/health")
+def health() -> Dict[str, str]:
+    return {"status": "ok", "engine": "Python FastAPI + Multi-Tenant SaaS + openpyxl"}
+
+
+@app.get("/api/plans")
+def plans() -> List[Dict[str, Any]]:
+    return list_plans()
+
+
+@app.get("/api/bootstrap")
+def bootstrap(org_id: Optional[str] = None, project_id: Optional[str] = None) -> Dict[str, Any]:
+    return _bootstrap_for_org(org_id=org_id, project_id=project_id)
+
+
+@app.post("/api/auth/signup")
+def signup(payload: SignupPayload) -> Dict[str, Any]:
+    conn = get_conn()
+    oid = f"org-{uuid.uuid4().hex[:8]}"
+    slug_base = "".join(c if c.isalnum() else "-" for c in payload.org_name.lower()).strip("-") or "studio"
+    slug = f"{slug_base}-{uuid.uuid4().hex[:4]}"
+    created = now_iso()
+
+    plan = get_plan(payload.plan_id)
+    portal_mode = "single_client" if payload.plan_id == "single_starter" else payload.portal_mode
+
+    conn.execute(
+        "INSERT INTO organizations (id, name, slug, portal_mode, brand_color, custom_domain, plan_id, subscription_status, ai_boq_used, billing_provider, created_at) VALUES (?, ?, ?, ?, '#ff385c', '', ?, 'trialing', 0, 'stripe_test', ?)",
+        (oid, payload.org_name.strip(), slug, portal_mode, plan["id"], created),
+    )
+
+    uid = f"u-{uuid.uuid4().hex[:8]}"
+    initials = "".join(p[0].upper() for p in payload.admin_name.strip().split() if p)[:2] or "AD"
+    conn.execute(
+        "INSERT INTO users (id, org_id, name, email, password_hash, role, specialty, company, phone, avatar_initials, created_at) VALUES (?, ?, ?, ?, ?, 'Admin', 'Workspace Owner', ?, '', ?, ?)",
+        (uid, oid, payload.admin_name.strip(), payload.email.strip().lower(), hash_password(payload.password), payload.org_name.strip(), initials, created),
+    )
+
+    # Create a starter project automatically
+    pid = f"proj-{uuid.uuid4().hex[:8]}"
+    conn.execute(
+        "INSERT INTO projects (id, org_id, name, client, location, area_sqft, boq_route, status, created_by, created_at) VALUES (?, ?, ?, ?, 'India', 3200, 'excel', 'BOQ Intake', ?, ?)",
+        (pid, oid, f"{payload.org_name.strip()} — Flagship Project", payload.org_name.strip(), uid, created),
+    )
+    _log_audit(conn, oid, payload.admin_name.strip(), "workspace_signup", f"Subscribed to {plan['name']} ({portal_mode}).")
+    conn.commit()
+    conn.close()
+
+    token = create_token({"user_id": uid, "org_id": oid, "role": "Admin", "email": payload.email.strip().lower()})
+    return {"token": token, "bootstrap": _bootstrap_for_org(org_id=oid, project_id=pid)}
+
+
+@app.post("/api/auth/login")
+def login(payload: LoginPayload) -> Dict[str, Any]:
+    conn = get_conn()
+    user = conn.execute("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", (payload.email.strip(),)).fetchone()
+    conn.close()
+    if not user:
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+    u = row_to_dict(user)
+    if not u.get("password_hash") or not verify_password(payload.password, u["password_hash"]):
+        raise HTTPException(status_code=401, detail="Invalid email or password.")
+
+    token = create_token({"user_id": u["id"], "org_id": u["org_id"], "role": u["role"], "email": u["email"]})
+    return {"token": token, "user_id": u["id"], "bootstrap": _bootstrap_for_org(org_id=u["org_id"])}
+
+
+@app.put("/api/orgs/{org_id}/subscription")
+def update_subscription(org_id: str, payload: SubscriptionUpdate) -> Dict[str, Any]:
+    plan = get_plan(payload.plan_id)
+    effective_mode = "single_client" if not plan["limits"]["multi_client_portal"] else payload.portal_mode
+    conn = get_conn()
+    conn.execute(
+        "UPDATE organizations SET plan_id = ?, portal_mode = ?, brand_color = ?, custom_domain = ?, subscription_status = 'active' WHERE id = ?",
+        (plan["id"], effective_mode, payload.brand_color, payload.custom_domain.strip(), org_id),
+    )
+    _log_audit(conn, org_id, "Admin", "subscription_updated", f"Switched to {plan['name']} · portal_mode={effective_mode}.")
+    conn.commit()
+    conn.close()
+    return _bootstrap_for_org(org_id=org_id)
+
+
+@app.post("/api/orgs/{org_id}/client-portals")
+def create_client_portal(org_id: str, payload: ClientPortalCreate) -> Dict[str, Any]:
+    conn = get_conn()
+    cp_id = f"cp-{uuid.uuid4().hex[:8]}"
+    slug_base = "".join(c if c.isalnum() else "-" for c in payload.client_name.lower()).strip("-") or "client"
+    slug = f"{slug_base}-{uuid.uuid4().hex[:4]}"
+    token = f"cp_tok_{uuid.uuid4().hex[:12]}"
+    conn.execute(
+        """INSERT INTO client_portals
+        (id, org_id, project_id, client_name, portal_slug, access_token, show_vendor_names, show_unit_rates, allow_client_approval, client_approved_at, client_approval_note, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, '', '', ?)""",
+        (
+            cp_id,
+            org_id,
+            payload.project_id,
+            payload.client_name.strip(),
+            slug,
+            token,
+            1 if payload.show_vendor_names else 0,
+            1 if payload.show_unit_rates else 0,
+            1 if payload.allow_client_approval else 0,
+            now_iso(),
+        ),
+    )
+    _log_audit(conn, org_id, "Admin", "client_portal_created", f"Created Single-Client Portal '{slug}' for {payload.client_name}.")
+    conn.commit()
+    conn.close()
+    return _bootstrap_for_org(org_id=org_id, project_id=payload.project_id)
+
+
+@app.get("/api/client-portal/{slug}")
+def get_client_portal(slug: str, token: str = "") -> Dict[str, Any]:
+    conn = get_conn()
+    cp = conn.execute("SELECT * FROM client_portals WHERE portal_slug = ?", (slug,)).fetchone()
+    if not cp:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Client portal not found.")
+    cp_dict = row_to_dict(cp)
+    if token and cp_dict["access_token"] != token:
+        conn.close()
+        raise HTTPException(status_code=403, detail="Invalid client portal token.")
+    org = row_to_dict(conn.execute("SELECT * FROM organizations WHERE id = ?", (cp_dict["org_id"],)).fetchone())
+    conn.close()
+
+    bundle = _build_project_bundle(cp_dict["project_id"])
+    # Respect client visibility settings (e.g., mask vendor identities if disabled)
+    if not cp_dict["show_vendor_names"]:
+        for r in bundle["rfqs"]:
+            for idx, q in enumerate(r["quotes"]):
+                q["vendor_name"] = f"Shortlisted Vendor #{idx + 1}"
+        for s in bundle["selections"]:
+            s["vendor_name"] = "Approved Trade Partner"
+    return {"portal": cp_dict, "organization": org, "bundle": bundle}
+
+
+@app.post("/api/client-portal/{slug}/approve")
+def approve_from_client_portal(slug: str, payload: ClientApprovalPayload) -> Dict[str, Any]:
+    conn = get_conn()
+    cp = conn.execute("SELECT * FROM client_portals WHERE portal_slug = ?", (slug,)).fetchone()
+    if not cp:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Client portal not found.")
+    cp_dict = row_to_dict(cp)
+    if cp_dict["access_token"] != payload.token:
+        conn.close()
+        raise HTTPException(status_code=403, detail="Invalid client approval token.")
+    approved_at = now_iso()
+    conn.execute(
+        "UPDATE client_portals SET client_approved_at = ?, client_approval_note = ? WHERE id = ?",
+        (approved_at, payload.note.strip(), cp_dict["id"]),
+    )
+    _log_audit(conn, cp_dict["org_id"], cp_dict["client_name"], "client_approved", f"Client approved selection via Single-Client Portal ({slug}).")
+    conn.commit()
+    conn.close()
+    return get_client_portal(slug, payload.token)
+
+
 @app.post("/api/users")
 def create_user(payload: UserCreate) -> Dict[str, Any]:
     conn = get_conn()
+    org = row_to_dict(conn.execute("SELECT * FROM organizations WHERE id = ?", (payload.org_id,)).fetchone())
+    plan = get_plan(org["plan_id"])
+    seat_count = conn.execute("SELECT COUNT(*) FROM users WHERE org_id = ? AND role != 'Vendor'", (payload.org_id,)).fetchone()[0]
+    if payload.role != "Vendor" and seat_count >= plan["limits"]["max_team_seats"]:
+        conn.close()
+        raise HTTPException(status_code=403, detail=f"{plan['name']} plan limit reached ({plan['limits']['max_team_seats']} team seats). Upgrade to add more.")
+
     uid = f"u-{uuid.uuid4().hex[:8]}"
-    parts = [p[0].upper() for p in payload.name.strip().split() if p]
-    initials = "".join(parts[:2]) or "TM"
+    initials = "".join(p[0].upper() for p in payload.name.strip().split() if p)[:2] or "TM"
     created = now_iso()
     conn.execute(
-        "INSERT INTO users (id, name, email, role, specialty, company, avatar_initials, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
-        (uid, payload.name.strip(), payload.email.strip(), payload.role, payload.specialty.strip(), payload.company.strip(), initials, created),
+        "INSERT INTO users (id, org_id, name, email, password_hash, role, specialty, company, phone, avatar_initials, created_at) VALUES (?, ?, ?, ?, '', ?, ?, ?, ?, ?, ?)",
+        (uid, payload.org_id, payload.name.strip(), payload.email.strip(), payload.role, payload.specialty.strip(), payload.company.strip(), payload.phone.strip(), initials, created),
     )
+    _log_audit(conn, payload.org_id, "Admin", "user_onboarded", f"Added {payload.name.strip()} ({payload.role}).")
     conn.commit()
-    user = row_to_dict(conn.execute("SELECT * FROM users WHERE id = ?", (uid,)).fetchone())
+    user = row_to_dict(conn.execute("SELECT id, org_id, name, email, role, specialty, company, phone, avatar_initials, created_at FROM users WHERE id = ?", (uid,)).fetchone())
     conn.close()
     return user
 
@@ -239,12 +492,23 @@ def create_user(payload: UserCreate) -> Dict[str, Any]:
 @app.post("/api/projects")
 def create_project(payload: ProjectCreate) -> Dict[str, Any]:
     conn = get_conn()
+    org = row_to_dict(conn.execute("SELECT * FROM organizations WHERE id = ?", (payload.org_id,)).fetchone())
+    plan = get_plan(org["plan_id"])
+    proj_count = conn.execute("SELECT COUNT(*) FROM projects WHERE org_id = ?", (payload.org_id,)).fetchone()[0]
+    if proj_count >= plan["limits"]["max_active_projects"]:
+        conn.close()
+        raise HTTPException(
+            status_code=403,
+            detail=f"{plan['name']} allows {plan['limits']['max_active_projects']} active project(s). Upgrade to Multi-Client Studio to manage multiple client projects.",
+        )
+
     pid = f"proj-{uuid.uuid4().hex[:8]}"
     created = now_iso()
     conn.execute(
-        "INSERT INTO projects (id, name, client, location, area_sqft, boq_route, status, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (pid, payload.name.strip(), payload.client.strip(), payload.location.strip(), payload.area_sqft, payload.boq_route, "BOQ Intake", payload.created_by, created),
+        "INSERT INTO projects (id, org_id, name, client, location, area_sqft, boq_route, status, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'BOQ Intake', ?, ?)",
+        (pid, payload.org_id, payload.name.strip(), payload.client.strip(), payload.location.strip(), payload.area_sqft, payload.boq_route, payload.created_by, created),
     )
+    _log_audit(conn, payload.org_id, "Admin", "project_created", f"Created project '{payload.name.strip()}' for {payload.client.strip()}.")
     conn.commit()
     conn.close()
     return _build_project_bundle(pid)
@@ -277,25 +541,26 @@ def download_error_sample() -> Response:
 
 @app.post("/api/projects/{project_id}/boq/copy-paste")
 def copy_paste_package(project_id: str, payload: CopyPastePackageCreate) -> Dict[str, Any]:
-    """Route A: Fast-track copy-paste a package directly into ready Package (bypasses validation)."""
     if not payload.package_name.strip() or not payload.lines:
         raise HTTPException(status_code=400, detail="Package name and at least one line item are required.")
 
     conn = get_conn()
+    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+    org_id = proj["org_id"]
     pkg_id = f"pkg-{uuid.uuid4().hex[:8]}"
     created = now_iso()
     conn.execute(
-        "INSERT INTO packages (id, project_id, name, source_route, status, created_at) VALUES (?, ?, ?, 'copy_paste', 'ready', ?)",
-        (pkg_id, project_id, payload.package_name.strip(), created),
+        "INSERT INTO packages (id, org_id, project_id, name, source_route, status, created_at) VALUES (?, ?, ?, ?, 'copy_paste', 'ready', ?)",
+        (pkg_id, org_id, project_id, payload.package_name.strip(), created),
     )
     for idx, line in enumerate(payload.lines, start=1):
         bid = f"boq-{uuid.uuid4().hex[:8]}"
         code = line.item_code.strip() or f"CP-{idx:02d}"
         conn.execute(
             """INSERT INTO boq_items
-            (id, project_id, package_id, source_route, item_code, description, specification, quantity, unit, package_name, validation_status, validation_error, row_number, created_at)
-            VALUES (?, ?, ?, 'copy_paste', ?, ?, ?, ?, ?, ?, 'bypassed', '', ?, ?)""",
-            (bid, project_id, pkg_id, code, line.description.strip(), line.specification.strip(), line.quantity, line.unit.strip(), payload.package_name.strip(), idx, created),
+            (id, org_id, project_id, package_id, source_route, item_code, description, specification, quantity, unit, package_name, validation_status, validation_error, row_number, created_at)
+            VALUES (?, ?, ?, ?, 'copy_paste', ?, ?, ?, ?, ?, ?, 'bypassed', '', ?, ?)""",
+            (bid, org_id, project_id, pkg_id, code, line.description.strip(), line.specification.strip(), line.quantity, line.unit.strip(), payload.package_name.strip(), idx, created),
         )
     conn.execute("UPDATE projects SET boq_route = 'copy_paste', status = 'Packages Ready' WHERE id = ?", (project_id,))
     conn.commit()
@@ -305,7 +570,6 @@ def copy_paste_package(project_id: str, payload: CopyPastePackageCreate) -> Dict
 
 @app.post("/api/projects/{project_id}/boq/excel-upload")
 async def upload_excel_boq(project_id: str, file: UploadFile = File(...)) -> Dict[str, Any]:
-    """Route B: Upload Excel BOQ -> Validate rows."""
     content = await file.read()
     try:
         validated, _ = parse_excel_boq(content)
@@ -322,7 +586,15 @@ async def upload_ai_boq(
     file: Optional[UploadFile] = File(None),
     raw_text: Optional[str] = Form(None),
 ) -> Dict[str, Any]:
-    """Route C: AI reads a file or raw brief, drafts lines, and runs Validate rows."""
+    conn = get_conn()
+    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+    org = row_to_dict(conn.execute("SELECT * FROM organizations WHERE id = ?", (proj["org_id"],)).fetchone())
+    plan = get_plan(org["plan_id"])
+    if int(org["ai_boq_used"]) >= plan["limits"]["max_ai_boq_per_month"]:
+        conn.close()
+        raise HTTPException(status_code=403, detail=f"Monthly AI BOQ quota reached for {plan['name']}. Upgrade to continue.")
+    conn.close()
+
     if file is not None:
         content = await file.read()
         filename = file.filename or "brief.txt"
@@ -332,27 +604,34 @@ async def upload_ai_boq(
     else:
         raise HTTPException(status_code=400, detail="Provide a file or brief text for AI BOQ drafting.")
 
-    validated, _ = ai_draft_boq_from_file(filename, content)
+    extraction = gemini_extract_boq(filename, content)
+    validated = extraction["validated"]
     if not validated:
         raise HTTPException(status_code=400, detail="AI could not extract BOQ lines from the provided input.")
 
     _store_validated_boq(project_id, validated, "ai_upload")
+    conn = get_conn()
+    conn.execute("UPDATE organizations SET ai_boq_used = ai_boq_used + 1 WHERE id = ?", (proj["org_id"],))
+    conn.commit()
+    conn.close()
     return _build_project_bundle(project_id)
 
 
 def _store_validated_boq(project_id: str, validated: List[Dict[str, Any]], route: str) -> None:
     conn = get_conn()
-    # Replace un-packaged staged items for clean re-upload loop
+    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+    org_id = proj["org_id"]
     conn.execute("DELETE FROM boq_items WHERE project_id = ? AND package_id IS NULL", (project_id,))
     created = now_iso()
     for item in validated:
         bid = f"boq-{uuid.uuid4().hex[:8]}"
         conn.execute(
             """INSERT INTO boq_items
-            (id, project_id, package_id, source_route, item_code, description, specification, quantity, unit, package_name, validation_status, validation_error, row_number, created_at)
-            VALUES (?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+            (id, org_id, project_id, package_id, source_route, item_code, description, specification, quantity, unit, package_name, validation_status, validation_error, row_number, created_at)
+            VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (
                 bid,
+                org_id,
                 project_id,
                 route,
                 item["item_code"],
@@ -376,7 +655,6 @@ def _store_validated_boq(project_id: str, validated: List[Dict[str, Any]], route
 
 @app.put("/api/projects/{project_id}/boq/revalidate")
 def revalidate_boq(project_id: str, payload: RevalidatePayload) -> Dict[str, Any]:
-    """Fix validation errors inline and re-run Validate rows."""
     raw = [r.model_dump() for r in payload.rows]
     validated, _ = validate_rows(raw)
     conn = get_conn()
@@ -408,13 +686,11 @@ def revalidate_boq(project_id: str, payload: RevalidatePayload) -> Dict[str, Any
 
 @app.post("/api/projects/{project_id}/packages/create")
 def create_packages_from_boq(project_id: str) -> Dict[str, Any]:
-    """Create packages from the package column of valid, unpackaged BOQ rows."""
     conn = get_conn()
+    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+    org_id = proj["org_id"]
     unassigned = rows_to_dicts(
-        conn.execute(
-            "SELECT * FROM boq_items WHERE project_id = ? AND package_id IS NULL",
-            (project_id,),
-        ).fetchall()
+        conn.execute("SELECT * FROM boq_items WHERE project_id = ? AND package_id IS NULL", (project_id,)).fetchall()
     )
     if not unassigned:
         conn.close()
@@ -436,8 +712,8 @@ def create_packages_from_boq(project_id: str) -> Dict[str, Any]:
         if key not in existing_pkgs:
             pkg_id = f"pkg-{uuid.uuid4().hex[:8]}"
             conn.execute(
-                "INSERT INTO packages (id, project_id, name, source_route, status, created_at) VALUES (?, ?, ?, ?, 'ready', ?)",
-                (pkg_id, project_id, pkg_name, item["source_route"], created),
+                "INSERT INTO packages (id, org_id, project_id, name, source_route, status, created_at) VALUES (?, ?, ?, ?, ?, 'ready', ?)",
+                (pkg_id, org_id, project_id, pkg_name, item["source_route"], created),
             )
             existing_pkgs[key] = pkg_id
         conn.execute("UPDATE boq_items SET package_id = ? WHERE id = ?", (existing_pkgs[key], item["id"]))
@@ -450,14 +726,14 @@ def create_packages_from_boq(project_id: str) -> Dict[str, Any]:
 
 @app.post("/api/projects/{project_id}/rfqs")
 def create_rfq(project_id: str, payload: RfqCreate) -> Dict[str, Any]:
-    """Purchase team creates RFQ with packages, vendors, due date, and unique RFQ code."""
     if not payload.package_ids or not payload.vendor_ids:
         raise HTTPException(status_code=400, detail="Select at least one package and one vendor.")
 
     conn = get_conn()
+    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+    org_id = proj["org_id"]
     count = conn.execute("SELECT COUNT(*) FROM rfqs").fetchone()[0]
     rfq_code = f"RFQ-2026-{104 + count + 1}"
-    # Ensure uniqueness
     while conn.execute("SELECT 1 FROM rfqs WHERE rfq_code = ?", (rfq_code,)).fetchone():
         count += 1
         rfq_code = f"RFQ-2026-{104 + count + 1}"
@@ -465,12 +741,13 @@ def create_rfq(project_id: str, payload: RfqCreate) -> Dict[str, Any]:
     rid = f"rfq-{uuid.uuid4().hex[:8]}"
     created = now_iso()
     conn.execute(
-        "INSERT INTO rfqs (id, project_id, rfq_code, title, package_ids_json, vendor_ids_json, due_date, status, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)",
-        (rid, project_id, rfq_code, payload.title.strip(), json.dumps(payload.package_ids), json.dumps(payload.vendor_ids), payload.due_date, payload.notes.strip(), created),
+        "INSERT INTO rfqs (id, org_id, project_id, rfq_code, title, package_ids_json, vendor_ids_json, due_date, status, notes, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'open', ?, ?)",
+        (rid, org_id, project_id, rfq_code, payload.title.strip(), json.dumps(payload.package_ids), json.dumps(payload.vendor_ids), payload.due_date, payload.notes.strip(), created),
     )
     for pid in payload.package_ids:
         conn.execute("UPDATE packages SET status = 'rfq_issued' WHERE id = ?", (pid,))
     conn.execute("UPDATE projects SET status = 'RFQ Issued' WHERE id = ?", (project_id,))
+    _log_audit(conn, org_id, "Purchase", "rfq_created", f"Issued {rfq_code} to {len(payload.vendor_ids)} vendor(s).")
     conn.commit()
     conn.close()
     return _build_project_bundle(project_id)
@@ -478,7 +755,6 @@ def create_rfq(project_id: str, payload: RfqCreate) -> Dict[str, Any]:
 
 @app.get("/api/rfqs/{rfq_id}/rfq.xlsx")
 def download_rfq_excel(rfq_id: str, prefill: bool = False) -> Response:
-    """Export an RFQ as a vendor-ready Excel workbook containing the unique RFQ code."""
     conn = get_conn()
     rfq_row = conn.execute("SELECT * FROM rfqs WHERE id = ?", (rfq_id,)).fetchone()
     if not rfq_row:
@@ -506,6 +782,50 @@ def download_rfq_excel(rfq_id: str, prefill: bool = False) -> Response:
     )
 
 
+@app.post("/api/rfqs/{rfq_id}/dispatch")
+def dispatch_rfq_to_vendor(rfq_id: str, payload: DispatchRequest) -> Dict[str, Any]:
+    conn = get_conn()
+    rfq_row = conn.execute("SELECT * FROM rfqs WHERE id = ?", (rfq_id,)).fetchone()
+    vendor_row = conn.execute("SELECT * FROM users WHERE id = ?", (payload.vendor_id,)).fetchone()
+    if not rfq_row or not vendor_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="RFQ or Vendor not found.")
+
+    rfq = row_to_dict(rfq_row)
+    vendor = row_to_dict(vendor_row)
+    project = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (rfq["project_id"],)).fetchone())
+    pkg_ids = json.loads(rfq["package_ids_json"])
+    placeholders = ",".join("?" for _ in pkg_ids)
+    packages = rows_to_dicts(conn.execute(f"SELECT * FROM packages WHERE id IN ({placeholders})", pkg_ids).fetchall())
+    items = rows_to_dicts(conn.execute(f"SELECT * FROM boq_items WHERE package_id IN ({placeholders}) ORDER BY row_number ASC", pkg_ids).fetchall())
+    excel_bytes = generate_rfq_excel(rfq, project, packages, items)
+
+    magic_token = create_token({"rfq_id": rfq["id"], "rfq_code": rfq["rfq_code"], "vendor_id": vendor["id"], "org_id": rfq["org_id"]}, ttl_seconds=86400 * 30)
+
+    if payload.channel == "Email":
+        result = send_rfq_email(vendor["email"], vendor["name"], rfq["rfq_code"], rfq["title"], rfq["due_date"], excel_bytes)
+    else:
+        result = send_rfq_whatsapp(vendor.get("phone", ""), vendor["name"], rfq["rfq_code"], rfq["title"], rfq["due_date"])
+
+    _log_audit(conn, rfq["org_id"], "Purchase", "rfq_dispatched", f"Dispatched {rfq['rfq_code']}.xlsx to {vendor['name']} via {payload.channel} ({result['mode']}).")
+    conn.commit()
+    conn.close()
+    return {"dispatch": result, "vendor_magic_token": magic_token}
+
+
+@app.get("/api/vendor-link/{token}")
+def verify_vendor_magic_link(token: str) -> Dict[str, Any]:
+    data = verify_token(token)
+    if not data or not data.get("rfq_id"):
+        raise HTTPException(status_code=401, detail="Invalid or expired vendor magic link.")
+    conn = get_conn()
+    rfq = row_to_dict(conn.execute("SELECT * FROM rfqs WHERE id = ?", (data["rfq_id"],)).fetchone())
+    vendor = row_to_dict(conn.execute("SELECT id, name, email, role, specialty FROM users WHERE id = ?", (data["vendor_id"],)).fetchone())
+    conn.close()
+    bundle = _build_project_bundle(rfq["project_id"])
+    return {"rfq_code": rfq["rfq_code"], "vendor": vendor, "bundle": bundle}
+
+
 @app.post("/api/quotes/upload-excel")
 async def upload_quote_excel(
     file: UploadFile = File(...),
@@ -513,8 +833,43 @@ async def upload_quote_excel(
     channel: str = Form("Email"),
     notes: str = Form(""),
 ) -> Dict[str, Any]:
-    """Auto-capture RFQ code and line rates from a vendor's returned RFQ Excel file."""
     content = await file.read()
+    return _process_excel_quote_bytes(content, file.filename or "quote.xlsx", vendor_id, channel, notes)
+
+
+@app.post("/api/webhooks/email-inbound")
+@app.post("/api/webhooks/whatsapp-inbound")
+def inbound_quote_webhook(payload: InboundWebhookPayload) -> Dict[str, Any]:
+    """Webhook endpoint for Resend/Postmark email replies or WhatsApp Business Cloud API media replies."""
+    raw_bytes = base64.b64decode(payload.file_base64)
+    conn = get_conn()
+    vendor_row = None
+    if payload.sender_email:
+        vendor_row = conn.execute("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", (payload.sender_email.strip(),)).fetchone()
+    if not vendor_row and payload.sender_phone:
+        vendor_row = conn.execute("SELECT * FROM users WHERE phone = ?", (payload.sender_phone.strip(),)).fetchone()
+    if not vendor_row:
+        vendor_row = conn.execute("SELECT * FROM users WHERE role = 'Vendor' LIMIT 1").fetchone()
+    conn.close()
+    if not vendor_row:
+        raise HTTPException(status_code=404, detail="Could not resolve vendor from inbound sender.")
+
+    return _process_excel_quote_bytes(
+        raw_bytes,
+        payload.filename,
+        vendor_row["id"],
+        payload.channel,
+        f"Auto-captured via inbound {payload.channel} webhook",
+    )
+
+
+def _process_excel_quote_bytes(
+    content: bytes,
+    filename: str,
+    vendor_id: str,
+    channel: str,
+    notes: str,
+) -> Dict[str, Any]:
     try:
         parsed = parse_filled_rfq_excel(content)
     except Exception as exc:
@@ -562,7 +917,7 @@ async def upload_quote_excel(
         rfq_code=rfq_code,
         vendor_id=vendor_id,
         channel=channel,
-        notes=notes or f"Auto-captured from returned Excel ({file.filename})",
+        notes=notes or f"Auto-captured from returned Excel ({filename})",
         items=quote_items,
     )
     bundle = submit_quote(submit_payload)
@@ -575,7 +930,6 @@ async def upload_quote_excel(
 
 @app.post("/api/quotes/submit")
 def submit_quote(payload: QuoteSubmit) -> Dict[str, Any]:
-    """Vendor responds via Portal, Email, or WhatsApp -> Save quote matched by RFQ code, keeping all versions + feeding Price history."""
     conn = get_conn()
     rfq = conn.execute("SELECT * FROM rfqs WHERE UPPER(rfq_code) = UPPER(?)", (payload.rfq_code.strip(),)).fetchone()
     if not rfq:
@@ -583,7 +937,7 @@ def submit_quote(payload: QuoteSubmit) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail=f"No RFQ matched code '{payload.rfq_code}'")
 
     rfq_dict = row_to_dict(rfq)
-    # Check due date
+    org_id = rfq_dict["org_id"]
     today_str = datetime.now(timezone.utc).strftime("%Y-%m-%d")
     if rfq_dict["due_date"] < today_str and rfq_dict["status"] != "open":
         conn.close()
@@ -594,25 +948,19 @@ def submit_quote(payload: QuoteSubmit) -> Dict[str, Any]:
         conn.close()
         raise HTTPException(status_code=404, detail="Vendor not found.")
     vendor_dict = row_to_dict(vendor)
-
     project = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (rfq_dict["project_id"],)).fetchone())
 
-    # Determine next version for this vendor on this RFQ
     max_ver = conn.execute(
         "SELECT COALESCE(MAX(version), 0) FROM quotes WHERE rfq_id = ? AND vendor_id = ?",
         (rfq_dict["id"], payload.vendor_id),
     ).fetchone()[0]
     next_ver = int(max_ver) + 1
 
-    # Mark prior versions as non-latest (versions kept!)
-    conn.execute(
-        "UPDATE quotes SET is_latest = 0 WHERE rfq_id = ? AND vendor_id = ?",
-        (rfq_dict["id"], payload.vendor_id),
-    )
+    conn.execute("UPDATE quotes SET is_latest = 0 WHERE rfq_id = ? AND vendor_id = ?", (rfq_dict["id"], payload.vendor_id))
 
     qid = f"q-{uuid.uuid4().hex[:8]}"
     submitted = now_iso()
-    total_amount = 0.0
+    subtotal = 0.0
     item_rows = []
 
     for qi in payload.items:
@@ -622,12 +970,12 @@ def submit_quote(payload: QuoteSubmit) -> Dict[str, Any]:
         boq_dict = row_to_dict(boq_item)
         qty = float(boq_dict["quantity"] or 1)
         amt = round(qty * float(qi.unit_rate), 2)
-        total_amount += amt
+        subtotal += amt
         item_rows.append((f"qi-{uuid.uuid4().hex[:8]}", qid, qi.boq_item_id, qi.unit_rate, amt, qi.lead_time_days, qi.remarks, boq_dict))
 
     conn.execute(
-        "INSERT INTO quotes (id, rfq_id, rfq_code, vendor_id, version, channel, submitted_at, notes, total_amount, is_latest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
-        (qid, rfq_dict["id"], rfq_dict["rfq_code"], payload.vendor_id, next_ver, payload.channel, submitted, payload.notes.strip(), round(total_amount, 2)),
+        "INSERT INTO quotes (id, org_id, rfq_id, rfq_code, vendor_id, version, channel, submitted_at, notes, gst_percent, freight_amount, total_amount, is_latest) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)",
+        (qid, org_id, rfq_dict["id"], rfq_dict["rfq_code"], payload.vendor_id, next_ver, payload.channel, submitted, payload.notes.strip(), payload.gst_percent, payload.freight_amount, round(subtotal, 2)),
     )
 
     recorded_date = datetime.now(timezone.utc).strftime("%Y-%m-%d")
@@ -636,11 +984,11 @@ def submit_quote(payload: QuoteSubmit) -> Dict[str, Any]:
             "INSERT INTO quote_items (id, quote_id, boq_item_id, unit_rate, amount, lead_time_days, remarks) VALUES (?, ?, ?, ?, ?, ?, ?)",
             (qi_id, q_id, b_id, rate, amt, lead, rem),
         )
-        # Feed Price History automatically on Save quote
         conn.execute(
-            "INSERT INTO price_history (id, item_name, normalized_key, unit, rate, vendor_name, project_name, rfq_code, package_name, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            "INSERT INTO price_history (id, org_id, item_name, normalized_key, unit, rate, vendor_name, project_name, rfq_code, package_name, recorded_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             (
                 f"ph-{uuid.uuid4().hex[:8]}",
+                org_id,
                 boq_dict["description"],
                 normalize_key(boq_dict["description"]),
                 boq_dict["unit"] or "Nos",
@@ -654,6 +1002,7 @@ def submit_quote(payload: QuoteSubmit) -> Dict[str, Any]:
         )
 
     conn.execute("UPDATE projects SET status = 'Comparison Ready' WHERE id = ?", (rfq_dict["project_id"],))
+    _log_audit(conn, org_id, vendor_dict["name"], "quote_saved", f"Saved {rfq_dict['rfq_code']} v{next_ver} via {payload.channel}.")
     conn.commit()
     conn.close()
     return _build_project_bundle(rfq_dict["project_id"])
@@ -661,12 +1010,12 @@ def submit_quote(payload: QuoteSubmit) -> Dict[str, Any]:
 
 @app.post("/api/projects/{project_id}/selections")
 def select_vendors(project_id: str, payload: SelectionCreate) -> Dict[str, Any]:
-    """Select vendor per package or per line if split; marks PO handoff boundary."""
     if not payload.awards:
         raise HTTPException(status_code=400, detail="No vendor awards specified.")
 
     conn = get_conn()
-    # Replace prior selection for this RFQ
+    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (project_id,)).fetchone())
+    org_id = proj["org_id"]
     conn.execute("DELETE FROM selections WHERE rfq_id = ?", (payload.rfq_id,))
     selected_at = now_iso()
 
@@ -674,31 +1023,59 @@ def select_vendors(project_id: str, payload: SelectionCreate) -> Dict[str, Any]:
         sid = f"sel-{uuid.uuid4().hex[:8]}"
         conn.execute(
             """INSERT INTO selections
-            (id, project_id, rfq_id, mode, package_id, boq_item_id, vendor_id, quote_id, awarded_amount, selected_at, handoff_status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready_for_external_po')""",
-            (sid, project_id, payload.rfq_id, payload.mode, aw.package_id, aw.boq_item_id, aw.vendor_id, aw.quote_id, aw.awarded_amount, selected_at),
+            (id, org_id, project_id, rfq_id, mode, package_id, boq_item_id, vendor_id, quote_id, awarded_amount, selected_at, handoff_status)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready_for_external_po')""",
+            (sid, org_id, project_id, payload.rfq_id, payload.mode, aw.package_id, aw.boq_item_id, aw.vendor_id, aw.quote_id, aw.awarded_amount, selected_at),
         )
         conn.execute("UPDATE packages SET status = 'awarded' WHERE id = ?", (aw.package_id,))
 
     conn.execute("UPDATE rfqs SET status = 'awarded' WHERE id = ?", (payload.rfq_id,))
     conn.execute("UPDATE projects SET status = 'Vendor Selected (PO Outside Scope)' WHERE id = ?", (project_id,))
+    _log_audit(conn, org_id, "Purchase", "vendor_selected", f"Confirmed {payload.mode} vendor selection for RFQ {payload.rfq_id}.")
     conn.commit()
     conn.close()
     return _build_project_bundle(project_id)
 
 
+@app.get("/api/rfqs/{rfq_id}/award-export")
+def export_award_payload(rfq_id: str) -> Dict[str, Any]:
+    """Structured JSON handoff payload for external PO software (Zoho Books / Tally / ERP)."""
+    conn = get_conn()
+    rfq = row_to_dict(conn.execute("SELECT * FROM rfqs WHERE id = ?", (rfq_id,)).fetchone())
+    project = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (rfq["project_id"],)).fetchone())
+    selections = rows_to_dicts(
+        conn.execute(
+            """SELECT s.*, u.name as vendor_name, u.email as vendor_email, b.description as item_description, b.item_code, b.quantity, b.unit
+               FROM selections s
+               JOIN users u ON s.vendor_id = u.id
+               LEFT JOIN boq_items b ON s.boq_item_id = b.id
+               WHERE s.rfq_id = ?""",
+            (rfq_id,),
+        ).fetchall()
+    )
+    conn.close()
+    return {
+        "handoff_target": "external_po_software",
+        "rfq_code": rfq["rfq_code"],
+        "project": project["name"],
+        "client": project["client"],
+        "exported_at": now_iso(),
+        "awards": selections,
+    }
+
+
 @app.get("/api/price-history")
-def get_price_history(q: str = "") -> List[Dict[str, Any]]:
+def get_price_history(org_id: str = "org-meridian", q: str = "") -> List[Dict[str, Any]]:
     conn = get_conn()
     if q.strip():
         like = f"%{q.strip().lower()}%"
         rows = rows_to_dicts(
             conn.execute(
-                "SELECT * FROM price_history WHERE LOWER(item_name) LIKE ? OR LOWER(package_name) LIKE ? OR LOWER(vendor_name) LIKE ? ORDER BY recorded_at DESC",
-                (like, like, like),
+                "SELECT * FROM price_history WHERE org_id = ? AND (LOWER(item_name) LIKE ? OR LOWER(package_name) LIKE ? OR LOWER(vendor_name) LIKE ?) ORDER BY recorded_at DESC",
+                (org_id, like, like, like),
             ).fetchall()
         )
     else:
-        rows = rows_to_dicts(conn.execute("SELECT * FROM price_history ORDER BY recorded_at DESC").fetchall())
+        rows = rows_to_dicts(conn.execute("SELECT * FROM price_history WHERE org_id = ? ORDER BY recorded_at DESC", (org_id,)).fetchall())
     conn.close()
     return rows

@@ -941,6 +941,29 @@ export function PurchaseWorkspace({
                           </span>
                         </div>
                       ))}
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const payload = {
+                            handoff_target: 'external_po_software',
+                            rfq_code: activeRfq.rfq_code,
+                            project: project.name,
+                            client: project.client,
+                            awards: activeSelections,
+                          };
+                          const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+                          const url = URL.createObjectURL(blob);
+                          const a = document.createElement('a');
+                          a.href = url;
+                          a.download = `${activeRfq.rfq_code}_PO_Handoff.json`;
+                          a.click();
+                          setTimeout(() => URL.revokeObjectURL(url), 1000);
+                        }}
+                        className="pressable mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#c2c0b6] bg-white px-3 py-1 text-[11.5px] font-medium text-[#141413] hover:border-[#141413]"
+                      >
+                        <Download className="h-3 w-3" />
+                        Export PO Handoff JSON
+                      </button>
                     </div>
                   ) : (
                     <p className="mt-2 text-[13px] leading-relaxed text-[#5e5d59]">

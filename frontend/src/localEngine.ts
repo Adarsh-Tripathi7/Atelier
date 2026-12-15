@@ -1,10 +1,15 @@
 import * as XLSX from 'xlsx';
 import type {
+  AuditLog,
   BoqItem,
   BoqRoute,
   BootstrapPayload,
+  ClientPortal,
   ErrorReportItem,
+  Organization,
   Package,
+  PlanSpec,
+  PortalMode,
   PriceHistoryEntry,
   Project,
   ProjectBundle,
@@ -15,10 +20,82 @@ import type {
   User,
 } from './types';
 
-const STORAGE_KEY = 'atelier_rfq_gh_pages_v1';
+const STORAGE_KEY = 'atelier_rfq_gh_pages_v2';
+
+export const PLANS: PlanSpec[] = [
+  {
+    id: 'single_starter',
+    name: 'Single-Client Starter',
+    portal_mode: 'single_client',
+    price_monthly_inr: 2999,
+    price_monthly_usd: 39,
+    tagline: 'Dedicated portal for one client or single turnkey project.',
+    limits: {
+      max_active_projects: 1,
+      max_team_seats: 4,
+      max_ai_boq_per_month: 5,
+      multi_client_portal: false,
+      whatsapp_auto_dispatch: false,
+      white_label_portal: false,
+    },
+    features: [
+      'Dedicated Single-Client Portal view',
+      '1 active interior project & unlimited RFQs',
+      'Copy-paste & Excel BOQ validation',
+      'Quote comparison & split-line vendor selection',
+    ],
+  },
+  {
+    id: 'multi_studio',
+    name: 'Multi-Client Studio',
+    portal_mode: 'multi_client',
+    price_monthly_inr: 8999,
+    price_monthly_usd: 109,
+    tagline: 'Built for interior studios managing parallel client projects.',
+    recommended: true,
+    limits: {
+      max_active_projects: 25,
+      max_team_seats: 20,
+      max_ai_boq_per_month: 100,
+      multi_client_portal: true,
+      whatsapp_auto_dispatch: true,
+      white_label_portal: true,
+    },
+    features: [
+      'Both Multi-Client Agency & Single-Client Portal links',
+      'Up to 25 concurrent client projects',
+      'AI BOQ extraction from PDFs, briefs & CSVs',
+      'One-click Email & WhatsApp RFQ Excel dispatch + auto-capture',
+      'Cross-project item-wise Price History memory',
+    ],
+  },
+  {
+    id: 'enterprise_whitelabel',
+    name: 'Enterprise Turnkey',
+    portal_mode: 'multi_client',
+    price_monthly_inr: 24999,
+    price_monthly_usd: 299,
+    tagline: 'Custom domain client portals, ERP webhooks & unlimited scale.',
+    limits: {
+      max_active_projects: 999,
+      max_team_seats: 200,
+      max_ai_boq_per_month: 9999,
+      multi_client_portal: true,
+      whatsapp_auto_dispatch: true,
+      white_label_portal: true,
+    },
+    features: [
+      'Unlimited projects, seats & AI BOQ extractions',
+      'Custom domain white-label client portals',
+      'PO software webhook & Tally/Zoho/SAP JSON export',
+      'Dedicated onboarding & SLA support',
+    ],
+  },
+];
 
 interface StoredRfq {
   id: string;
+  org_id: string;
   project_id: string;
   rfq_code: string;
   title: string;
@@ -31,6 +108,9 @@ interface StoredRfq {
 }
 
 interface LocalDbState {
+  organizations: Organization[];
+  client_portals: ClientPortal[];
+  audit_logs: AuditLog[];
   users: User[];
   projects: Project[];
   packages: Package[];
@@ -62,77 +142,110 @@ function normalizeKey(text: string): string {
     .trim();
 }
 
+function getPlanSpec(planId: string): PlanSpec {
+  return PLANS.find((p) => p.id === planId) || PLANS[1];
+}
+
+function addAudit(state: LocalDbState, orgId: string, actor: string, action: string, details: string): void {
+  state.audit_logs.unshift({
+    id: uid('aud'),
+    org_id: orgId,
+    actor_name: actor,
+    action,
+    details,
+    created_at: nowIso(),
+  });
+}
+
 function seedState(): LocalDbState {
+  const organizations: Organization[] = [
+    {
+      id: 'org-meridian',
+      name: 'Atelier Meridian Studio',
+      slug: 'atelier-meridian',
+      portal_mode: 'multi_client',
+      brand_color: '#ff385c',
+      custom_domain: 'portal.ateliermeridian.in',
+      plan_id: 'multi_studio',
+      subscription_status: 'active',
+      ai_boq_used: 3,
+      billing_provider: 'stripe_test',
+      created_at: '2026-11-10T08:00:00Z',
+    },
+    {
+      id: 'org-kora',
+      name: 'Kora Hospitality (Single-Client)',
+      slug: 'kora-hospitality',
+      portal_mode: 'single_client',
+      brand_color: '#0066cc',
+      custom_domain: '',
+      plan_id: 'single_starter',
+      subscription_status: 'trialing',
+      ai_boq_used: 0,
+      billing_provider: 'razorpay_test',
+      created_at: '2026-12-01T09:00:00Z',
+    },
+  ];
+
   const users: User[] = [
-    { id: 'u-admin-1', name: 'Meera Nair', email: 'meera@ateliermeridian.in', role: 'Admin', specialty: 'Principal Director', company: 'Atelier Meridian', avatar_initials: 'MN', created_at: '2026-11-10T09:00:00Z' },
-    { id: 'u-design-1', name: 'Aarav Kulkarni', email: 'aarav@ateliermeridian.in', role: 'Design & Techno-Commercial', specialty: 'Lead Estimation Architect', company: 'Atelier Meridian', avatar_initials: 'AK', created_at: '2026-11-10T09:15:00Z' },
-    { id: 'u-design-2', name: 'Diya Menon', email: 'diya@ateliermeridian.in', role: 'Design & Techno-Commercial', specialty: 'Senior QS & BOQ Specialist', company: 'Atelier Meridian', avatar_initials: 'DM', created_at: '2026-11-11T10:00:00Z' },
-    { id: 'u-purch-1', name: 'Vikramaditya Rao', email: 'vikram@ateliermeridian.in', role: 'Purchase', specialty: 'Head of Procurement', company: 'Atelier Meridian', avatar_initials: 'VR', created_at: '2026-11-11T10:30:00Z' },
-    { id: 'u-purch-2', name: 'Sana Sheikh', email: 'sana@ateliermeridian.in', role: 'Purchase', specialty: 'Senior Category Buyer', company: 'Atelier Meridian', avatar_initials: 'SS', created_at: '2026-11-12T11:00:00Z' },
-    { id: 'v-kalawood', name: 'KalaWood Architectural Joinery', email: 'bids@kalawood.in', role: 'Vendor', specialty: 'Carpentry & Custom Millwork', company: 'KalaWood Studio Pvt Ltd', avatar_initials: 'KW', created_at: '2026-11-12T12:00:00Z' },
-    { id: 'v-apex', name: 'Apex Modular & Joinery', email: 'quotes@apexmodular.in', role: 'Vendor', specialty: 'Turnkey Millwork & Partitions', company: 'Apex Modular Systems', avatar_initials: 'AM', created_at: '2026-11-12T12:15:00Z' },
-    { id: 'v-brassform', name: 'Brass & Form Bespoke', email: 'sales@brassandform.in', role: 'Vendor', specialty: 'Bespoke Joinery & Metalwork', company: 'Brass & Form Craft', avatar_initials: 'BF', created_at: '2026-11-12T12:30:00Z' },
-    { id: 'v-lumencraft', name: 'LumenCraft Architectural', email: 'rfq@lumencraft.in', role: 'Vendor', specialty: 'Architectural Lighting & Controls', company: 'LumenCraft India', avatar_initials: 'LC', created_at: '2026-11-13T09:00:00Z' },
-    { id: 'v-stoneterra', name: 'Stone & Terra Surfaces', email: 'estimates@stoneterra.in', role: 'Vendor', specialty: 'Natural Stone & Terrazzo', company: 'Stone & Terra Co.', avatar_initials: 'ST', created_at: '2026-11-13T09:30:00Z' },
+    { id: 'u-admin-1', org_id: 'org-meridian', name: 'Meera Nair', email: 'meera@ateliermeridian.in', role: 'Admin', specialty: 'Principal Director', company: 'Atelier Meridian', phone: '+919845011223', avatar_initials: 'MN', created_at: '2026-11-10T09:00:00Z' },
+    { id: 'u-design-1', org_id: 'org-meridian', name: 'Aarav Kulkarni', email: 'aarav@ateliermeridian.in', role: 'Design & Techno-Commercial', specialty: 'Lead Estimation Architect', company: 'Atelier Meridian', phone: '+919845022334', avatar_initials: 'AK', created_at: '2026-11-10T09:15:00Z' },
+    { id: 'u-design-2', org_id: 'org-meridian', name: 'Diya Menon', email: 'diya@ateliermeridian.in', role: 'Design & Techno-Commercial', specialty: 'Senior QS & BOQ Specialist', company: 'Atelier Meridian', phone: '+919845033445', avatar_initials: 'DM', created_at: '2026-11-11T10:00:00Z' },
+    { id: 'u-purch-1', org_id: 'org-meridian', name: 'Vikramaditya Rao', email: 'vikram@ateliermeridian.in', role: 'Purchase', specialty: 'Head of Procurement', company: 'Atelier Meridian', phone: '+919845044556', avatar_initials: 'VR', created_at: '2026-11-11T10:30:00Z' },
+    { id: 'u-purch-2', org_id: 'org-meridian', name: 'Sana Sheikh', email: 'sana@ateliermeridian.in', role: 'Purchase', specialty: 'Senior Category Buyer', company: 'Atelier Meridian', phone: '+919845055667', avatar_initials: 'SS', created_at: '2026-11-12T11:00:00Z' },
+    { id: 'u-client-1', org_id: 'org-meridian', name: 'Rohan Kapoor (Client)', email: 'rohan@meridianhospitality.in', role: 'Client', specialty: 'Project Owner · Meridian Group', company: 'Meridian Hospitality Group', phone: '+919820011122', avatar_initials: 'RK', created_at: '2026-11-28T10:00:00Z' },
+    { id: 'v-kalawood', org_id: 'org-meridian', name: 'KalaWood Architectural Joinery', email: 'bids@kalawood.in', role: 'Vendor', specialty: 'Carpentry & Custom Millwork', company: 'KalaWood Studio Pvt Ltd', phone: '+919811122334', avatar_initials: 'KW', created_at: '2026-11-12T12:00:00Z' },
+    { id: 'v-apex', org_id: 'org-meridian', name: 'Apex Modular & Joinery', email: 'quotes@apexmodular.in', role: 'Vendor', specialty: 'Turnkey Millwork & Partitions', company: 'Apex Modular Systems', phone: '+919822233445', avatar_initials: 'AM', created_at: '2026-11-12T12:15:00Z' },
+    { id: 'v-brassform', org_id: 'org-meridian', name: 'Brass & Form Bespoke', email: 'sales@brassandform.in', role: 'Vendor', specialty: 'Bespoke Joinery & Metalwork', company: 'Brass & Form Craft', phone: '+919833344556', avatar_initials: 'BF', created_at: '2026-11-12T12:30:00Z' },
+    { id: 'v-lumencraft', org_id: 'org-meridian', name: 'LumenCraft Architectural', email: 'rfq@lumencraft.in', role: 'Vendor', specialty: 'Architectural Lighting & Controls', company: 'LumenCraft India', phone: '+919844455667', avatar_initials: 'LC', created_at: '2026-11-13T09:00:00Z' },
+    { id: 'v-stoneterra', org_id: 'org-meridian', name: 'Stone & Terra Surfaces', email: 'estimates@stoneterra.in', role: 'Vendor', specialty: 'Natural Stone & Terrazzo', company: 'Stone & Terra Co.', phone: '+919855566778', avatar_initials: 'ST', created_at: '2026-11-13T09:30:00Z' },
+    { id: 'u-kora-admin', org_id: 'org-kora', name: 'Ananya Deshmukh', email: 'ananya@korahospitality.in', role: 'Admin', specialty: 'Head of Projects', company: 'Kora Hospitality', phone: '+919820199887', avatar_initials: 'AD', created_at: '2026-12-01T09:05:00Z' },
+    { id: 'v-kora-stone', org_id: 'org-kora', name: 'Stone & Terra Surfaces', email: 'estimates@stoneterra.in', role: 'Vendor', specialty: 'Natural Stone & Terrazzo', company: 'Stone & Terra Co.', phone: '+919855566778', avatar_initials: 'ST', created_at: '2026-12-01T09:10:00Z' },
   ];
 
   const projects: Project[] = [
-    { id: 'proj-meridian', name: 'Meridian Flagship Studio — Indiranagar', client: 'Meridian Hospitality Group', location: 'Bengaluru, KA', area_sqft: 6800, boq_route: 'excel', status: 'Comparison Ready', created_by: 'u-admin-1', created_at: '2026-11-28T09:00:00Z' },
-    { id: 'proj-aurelia', name: 'Aurelia Penthouse — Worli Sea Face', client: 'Aurelia Residences', location: 'Mumbai, MH', area_sqft: 4250, boq_route: 'ai_upload', status: 'BOQ Intake', created_by: 'u-admin-1', created_at: '2026-12-08T14:20:00Z' },
+    { id: 'proj-meridian', org_id: 'org-meridian', name: 'Meridian Flagship Studio — Indiranagar', client: 'Meridian Hospitality Group', location: 'Bengaluru, KA', area_sqft: 6800, boq_route: 'excel', status: 'Comparison Ready', created_by: 'u-admin-1', created_at: '2026-11-28T09:00:00Z' },
+    { id: 'proj-aurelia', org_id: 'org-meridian', name: 'Aurelia Penthouse — Worli Sea Face', client: 'Aurelia Residences', location: 'Mumbai, MH', area_sqft: 4250, boq_route: 'ai_upload', status: 'BOQ Intake', created_by: 'u-admin-1', created_at: '2026-12-08T14:20:00Z' },
+    { id: 'proj-kora-1', org_id: 'org-kora', name: 'Kora Boutique Spa — Goa', client: 'Kora Hospitality', location: 'Assagao, GA', area_sqft: 5400, boq_route: 'excel', status: 'Packages Ready', created_by: 'u-kora-admin', created_at: '2026-12-02T10:00:00Z' },
+  ];
+
+  const client_portals: ClientPortal[] = [
+    { id: 'cp-meridian', org_id: 'org-meridian', project_id: 'proj-meridian', project_name: 'Meridian Flagship Studio — Indiranagar', client_name: 'Meridian Hospitality Group', portal_slug: 'meridian-indiranagar', access_token: 'cp_tok_meridian_2026', show_vendor_names: 1, show_unit_rates: 1, allow_client_approval: 1, client_approved_at: '', client_approval_note: '', created_at: '2026-12-01T12:00:00Z' },
+    { id: 'cp-aurelia', org_id: 'org-meridian', project_id: 'proj-aurelia', project_name: 'Aurelia Penthouse — Worli Sea Face', client_name: 'Aurelia Residences', portal_slug: 'aurelia-worli', access_token: 'cp_tok_aurelia_2026', show_vendor_names: 0, show_unit_rates: 1, allow_client_approval: 1, client_approved_at: '', client_approval_note: '', created_at: '2026-12-09T12:00:00Z' },
   ];
 
   const packages: Package[] = [
-    { id: 'pkg-joinery', project_id: 'proj-meridian', name: 'Architectural Joinery & Millwork', source_route: 'excel', status: 'rfq_issued', created_at: '2026-11-30T10:30:00Z' },
-    { id: 'pkg-lighting', project_id: 'proj-meridian', name: 'Architectural Lighting & Automation', source_route: 'excel', status: 'rfq_issued', created_at: '2026-11-30T10:30:00Z' },
-    { id: 'pkg-stone', project_id: 'proj-meridian', name: 'Stone, Terrazzo & Wall Cladding', source_route: 'excel', status: 'ready', created_at: '2026-11-30T10:30:00Z' },
-    { id: 'pkg-loungeseating', project_id: 'proj-aurelia', name: 'Quick Lounge Loose Furniture', source_route: 'copy_paste', status: 'ready', created_at: '2026-12-10T11:00:00Z' },
+    { id: 'pkg-joinery', org_id: 'org-meridian', project_id: 'proj-meridian', name: 'Architectural Joinery & Millwork', source_route: 'excel', status: 'rfq_issued', created_at: '2026-11-30T10:30:00Z' },
+    { id: 'pkg-lighting', org_id: 'org-meridian', project_id: 'proj-meridian', name: 'Architectural Lighting & Automation', source_route: 'excel', status: 'rfq_issued', created_at: '2026-11-30T10:30:00Z' },
+    { id: 'pkg-stone', org_id: 'org-meridian', project_id: 'proj-meridian', name: 'Stone, Terrazzo & Wall Cladding', source_route: 'excel', status: 'ready', created_at: '2026-11-30T10:30:00Z' },
+    { id: 'pkg-loungeseating', org_id: 'org-meridian', project_id: 'proj-aurelia', name: 'Quick Lounge Loose Furniture', source_route: 'copy_paste', status: 'ready', created_at: '2026-12-10T11:00:00Z' },
+    { id: 'pkg-kora-stone', org_id: 'org-kora', project_id: 'proj-kora-1', name: 'Goa Laterite & Lime Plaster', source_route: 'excel', status: 'ready', created_at: '2026-12-02T11:00:00Z' },
   ];
 
   const boq_items: BoqItem[] = [
-    { id: 'boq-101', project_id: 'proj-meridian', package_id: 'pkg-joinery', source_route: 'excel', item_code: 'JN-01', description: 'Fluted White Oak Veneer Wall Panelling', specification: '19mm BWR ply backing, 4mm quarter-cut oak veneer, matte PU polish', quantity: 640, unit: 'Sq.ft', package_name: 'Architectural Joinery & Millwork', validation_status: 'valid', validation_error: '', row_number: 2, created_at: '2026-11-30T10:00:00Z' },
-    { id: 'boq-102', project_id: 'proj-meridian', package_id: 'pkg-joinery', source_route: 'excel', item_code: 'JN-02', description: 'Executive Boardroom Credenza (3600mm)', specification: 'Smoked walnut veneer, honed travertine top, soft-close Blum hardware', quantity: 2, unit: 'Nos', package_name: 'Architectural Joinery & Millwork', validation_status: 'valid', validation_error: '', row_number: 3, created_at: '2026-11-30T10:00:00Z' },
-    { id: 'boq-103', project_id: 'proj-meridian', package_id: 'pkg-joinery', source_route: 'excel', item_code: 'JN-03', description: 'Acoustic Slatted Ceiling Baffles', specification: '50x100mm ash wood slats over 25mm black acoustic felt', quantity: 420, unit: 'R.ft', package_name: 'Architectural Joinery & Millwork', validation_status: 'valid', validation_error: '', row_number: 4, created_at: '2026-11-30T10:00:00Z' },
-    { id: 'boq-104', project_id: 'proj-meridian', package_id: 'pkg-joinery', source_route: 'excel', item_code: 'JN-04', description: 'Full-Height Concealed Pivot Doors', specification: '2700mm x 1050mm, solid core with Dorma concealed pivot & brass inlay', quantity: 6, unit: 'Nos', package_name: 'Architectural Joinery & Millwork', validation_status: 'valid', validation_error: '', row_number: 5, created_at: '2026-11-30T10:00:00Z' },
-    { id: 'boq-105', project_id: 'proj-meridian', package_id: 'pkg-lighting', source_route: 'excel', item_code: 'LT-01', description: 'Recessed Trimless Magnetic Track System', specification: '48V black anodized aluminum profile, DALI-2 dimmable driver', quantity: 185, unit: 'R.ft', package_name: 'Architectural Lighting & Automation', validation_status: 'valid', validation_error: '', row_number: 6, created_at: '2026-11-30T10:00:00Z' },
-    { id: 'boq-106', project_id: 'proj-meridian', package_id: 'pkg-lighting', source_route: 'excel', item_code: 'LT-02', description: 'CRI 97+ Linear Wall Washer Modules', specification: '2700K warm architectural LED, UGR < 16 anti-glare optics', quantity: 44, unit: 'Nos', package_name: 'Architectural Lighting & Automation', validation_status: 'valid', validation_error: '', row_number: 7, created_at: '2026-11-30T10:00:00Z' },
-    { id: 'boq-107', project_id: 'proj-meridian', package_id: 'pkg-lighting', source_route: 'excel', item_code: 'LT-03', description: 'Bespoke Brass Linear Pendant (2400mm)', specification: 'Brushed aged brass housing, opal diffuser, 3000K DALI dimming', quantity: 4, unit: 'Nos', package_name: 'Architectural Lighting & Automation', validation_status: 'valid', validation_error: '', row_number: 8, created_at: '2026-11-30T10:00:00Z' },
-    { id: 'boq-108', project_id: 'proj-meridian', package_id: 'pkg-stone', source_route: 'excel', item_code: 'ST-01', description: 'Honed Italian Travertine Slab Flooring', specification: '20mm vein-cut silver travertine, epoxy grouting & diamond honing', quantity: 1450, unit: 'Sq.ft', package_name: 'Stone, Terrazzo & Wall Cladding', validation_status: 'valid', validation_error: '', row_number: 9, created_at: '2026-11-30T10:00:00Z' },
-    { id: 'boq-109', project_id: 'proj-meridian', package_id: 'pkg-stone', source_route: 'excel', item_code: 'ST-02', description: 'In-Situ Micro-Terrazzo Feature Wall', specification: 'Warm ivory cementitious matrix with 6mm Sienna marble chips', quantity: 380, unit: 'Sq.ft', package_name: 'Stone, Terrazzo & Wall Cladding', validation_status: 'valid', validation_error: '', row_number: 10, created_at: '2026-11-30T10:00:00Z' },
-    { id: 'boq-201', project_id: 'proj-aurelia', package_id: 'pkg-loungeseating', source_route: 'copy_paste', item_code: 'FF-01', description: 'Curved Boucle Modular Lounge Sofa', specification: '4.2m radius custom kiln-dried beech frame, Belgian oatmeal boucle', quantity: 1, unit: 'Set', package_name: 'Quick Lounge Loose Furniture', validation_status: 'bypassed', validation_error: '', row_number: 1, created_at: '2026-12-10T11:00:00Z' },
-    { id: 'boq-202', project_id: 'proj-aurelia', package_id: 'pkg-loungeseating', source_route: 'copy_paste', item_code: 'FF-02', description: 'Monolithic Travertine Coffee Table', specification: '1400mm diameter, honed Roman travertine drum base', quantity: 2, unit: 'Nos', package_name: 'Quick Lounge Loose Furniture', validation_status: 'bypassed', validation_error: '', row_number: 2, created_at: '2026-12-10T11:00:00Z' },
+    { id: 'boq-101', org_id: 'org-meridian', project_id: 'proj-meridian', package_id: 'pkg-joinery', source_route: 'excel', item_code: 'JN-01', description: 'Fluted White Oak Veneer Wall Panelling', specification: '19mm BWR ply backing, 4mm quarter-cut oak veneer, matte PU polish', quantity: 640, unit: 'Sq.ft', package_name: 'Architectural Joinery & Millwork', validation_status: 'valid', validation_error: '', row_number: 2, created_at: '2026-11-30T10:00:00Z' },
+    { id: 'boq-102', org_id: 'org-meridian', project_id: 'proj-meridian', package_id: 'pkg-joinery', source_route: 'excel', item_code: 'JN-02', description: 'Executive Boardroom Credenza (3600mm)', specification: 'Smoked walnut veneer, honed travertine top, soft-close Blum hardware', quantity: 2, unit: 'Nos', package_name: 'Architectural Joinery & Millwork', validation_status: 'valid', validation_error: '', row_number: 3, created_at: '2026-11-30T10:00:00Z' },
+    { id: 'boq-103', org_id: 'org-meridian', project_id: 'proj-meridian', package_id: 'pkg-joinery', source_route: 'excel', item_code: 'JN-03', description: 'Acoustic Slatted Ceiling Baffles', specification: '50x100mm ash wood slats over 25mm black acoustic felt', quantity: 420, unit: 'R.ft', package_name: 'Architectural Joinery & Millwork', validation_status: 'valid', validation_error: '', row_number: 4, created_at: '2026-11-30T10:00:00Z' },
+    { id: 'boq-104', org_id: 'org-meridian', project_id: 'proj-meridian', package_id: 'pkg-joinery', source_route: 'excel', item_code: 'JN-04', description: 'Full-Height Concealed Pivot Doors', specification: '2700mm x 1050mm, solid core with Dorma concealed pivot & brass inlay', quantity: 6, unit: 'Nos', package_name: 'Architectural Joinery & Millwork', validation_status: 'valid', validation_error: '', row_number: 5, created_at: '2026-11-30T10:00:00Z' },
+    { id: 'boq-105', org_id: 'org-meridian', project_id: 'proj-meridian', package_id: 'pkg-lighting', source_route: 'excel', item_code: 'LT-01', description: 'Recessed Trimless Magnetic Track System', specification: '48V black anodized aluminum profile, DALI-2 dimmable driver', quantity: 185, unit: 'R.ft', package_name: 'Architectural Lighting & Automation', validation_status: 'valid', validation_error: '', row_number: 6, created_at: '2026-11-30T10:00:00Z' },
+    { id: 'boq-106', org_id: 'org-meridian', project_id: 'proj-meridian', package_id: 'pkg-lighting', source_route: 'excel', item_code: 'LT-02', description: 'CRI 97+ Linear Wall Washer Modules', specification: '2700K warm architectural LED, UGR < 16 anti-glare optics', quantity: 44, unit: 'Nos', package_name: 'Architectural Lighting & Automation', validation_status: 'valid', validation_error: '', row_number: 7, created_at: '2026-11-30T10:00:00Z' },
+    { id: 'boq-107', org_id: 'org-meridian', project_id: 'proj-meridian', package_id: 'pkg-lighting', source_route: 'excel', item_code: 'LT-03', description: 'Bespoke Brass Linear Pendant (2400mm)', specification: 'Brushed aged brass housing, opal diffuser, 3000K DALI dimming', quantity: 4, unit: 'Nos', package_name: 'Architectural Lighting & Automation', validation_status: 'valid', validation_error: '', row_number: 8, created_at: '2026-11-30T10:00:00Z' },
+    { id: 'boq-108', org_id: 'org-meridian', project_id: 'proj-meridian', package_id: 'pkg-stone', source_route: 'excel', item_code: 'ST-01', description: 'Honed Italian Travertine Slab Flooring', specification: '20mm vein-cut silver travertine, epoxy grouting & diamond honing', quantity: 1450, unit: 'Sq.ft', package_name: 'Stone, Terrazzo & Wall Cladding', validation_status: 'valid', validation_error: '', row_number: 9, created_at: '2026-11-30T10:00:00Z' },
+    { id: 'boq-109', org_id: 'org-meridian', project_id: 'proj-meridian', package_id: 'pkg-stone', source_route: 'excel', item_code: 'ST-02', description: 'In-Situ Micro-Terrazzo Feature Wall', specification: 'Warm ivory cementitious matrix with 6mm Sienna marble chips', quantity: 380, unit: 'Sq.ft', package_name: 'Stone, Terrazzo & Wall Cladding', validation_status: 'valid', validation_error: '', row_number: 10, created_at: '2026-11-30T10:00:00Z' },
+    { id: 'boq-201', org_id: 'org-meridian', project_id: 'proj-aurelia', package_id: 'pkg-loungeseating', source_route: 'copy_paste', item_code: 'FF-01', description: 'Curved Boucle Modular Lounge Sofa', specification: '4.2m radius custom kiln-dried beech frame, Belgian oatmeal boucle', quantity: 1, unit: 'Set', package_name: 'Quick Lounge Loose Furniture', validation_status: 'bypassed', validation_error: '', row_number: 1, created_at: '2026-12-10T11:00:00Z' },
+    { id: 'boq-202', org_id: 'org-meridian', project_id: 'proj-aurelia', package_id: 'pkg-loungeseating', source_route: 'copy_paste', item_code: 'FF-02', description: 'Monolithic Travertine Coffee Table', specification: '1400mm diameter, honed Roman travertine drum base', quantity: 2, unit: 'Nos', package_name: 'Quick Lounge Loose Furniture', validation_status: 'bypassed', validation_error: '', row_number: 2, created_at: '2026-12-10T11:00:00Z' },
+    { id: 'boq-301', org_id: 'org-kora', project_id: 'proj-kora-1', package_id: 'pkg-kora-stone', source_route: 'excel', item_code: 'KR-01', description: 'Hand-Dressed Goan Laterite Wall Cladding', specification: '50mm thick sealed natural laterite blocks', quantity: 1200, unit: 'Sq.ft', package_name: 'Goa Laterite & Lime Plaster', validation_status: 'valid', validation_error: '', row_number: 2, created_at: '2026-12-02T11:00:00Z' },
   ];
 
   const rfqs: StoredRfq[] = [
-    {
-      id: 'rfq-104',
-      project_id: 'proj-meridian',
-      rfq_code: 'RFQ-2026-104',
-      title: 'Meridian Studio — Joinery & Millwork Package',
-      package_ids: ['pkg-joinery'],
-      vendor_ids: ['v-kalawood', 'v-apex', 'v-brassform'],
-      due_date: '2026-12-22',
-      status: 'open',
-      notes: 'Include sample board delivery within 7 days of award. Rates inclusive of installation & PU finish.',
-      created_at: '2026-12-01T11:00:00Z',
-    },
-    {
-      id: 'rfq-105',
-      project_id: 'proj-meridian',
-      rfq_code: 'RFQ-2026-105',
-      title: 'Meridian Studio — Architectural Lighting Package',
-      package_ids: ['pkg-lighting'],
-      vendor_ids: ['v-lumencraft', 'v-apex'],
-      due_date: '2026-12-24',
-      status: 'open',
-      notes: 'Provide DALI-2 driver warranty certificates (5 yrs) with quote.',
-      created_at: '2026-12-03T15:00:00Z',
-    },
+    { id: 'rfq-104', org_id: 'org-meridian', project_id: 'proj-meridian', rfq_code: 'RFQ-2026-104', title: 'Meridian Studio — Joinery & Millwork Package', package_ids: ['pkg-joinery'], vendor_ids: ['v-kalawood', 'v-apex', 'v-brassform'], due_date: '2026-12-22', status: 'open', notes: 'Include sample board delivery within 7 days of award. Rates inclusive of installation & PU finish.', created_at: '2026-12-01T11:00:00Z' },
+    { id: 'rfq-105', org_id: 'org-meridian', project_id: 'proj-meridian', rfq_code: 'RFQ-2026-105', title: 'Meridian Studio — Architectural Lighting Package', package_ids: ['pkg-lighting'], vendor_ids: ['v-lumencraft', 'v-apex'], due_date: '2026-12-24', status: 'open', notes: 'Provide DALI-2 driver warranty certificates (5 yrs) with quote.', created_at: '2026-12-03T15:00:00Z' },
   ];
 
   const quotes: Quote[] = [
     {
-      id: 'q-kw-1', rfq_id: 'rfq-104', rfq_code: 'RFQ-2026-104', vendor_id: 'v-kalawood', vendor_name: 'KalaWood Architectural Joinery', vendor_initials: 'KW', vendor_specialty: 'Carpentry & Custom Millwork',
-      version: 1, channel: 'Portal', submitted_at: '2026-12-05T14:10:00Z', notes: 'Initial BOQ pricing per architectural drawings.', total_amount: 1172800, is_latest: 0,
+      id: 'q-kw-1', org_id: 'org-meridian', rfq_id: 'rfq-104', rfq_code: 'RFQ-2026-104', vendor_id: 'v-kalawood', vendor_name: 'KalaWood Architectural Joinery', vendor_initials: 'KW', vendor_specialty: 'Carpentry & Custom Millwork',
+      version: 1, channel: 'Portal', submitted_at: '2026-12-05T14:10:00Z', notes: 'Initial BOQ pricing per architectural drawings.', gst_percent: 18, freight_amount: 0, total_amount: 1172800, is_latest: 0,
       items: [
         { id: 'qi-1', quote_id: 'q-kw-1', boq_item_id: 'boq-101', unit_rate: 860, amount: 550400, lead_time_days: 18, remarks: 'A-grade European oak veneer' },
         { id: 'qi-2', quote_id: 'q-kw-1', boq_item_id: 'boq-102', unit_rate: 142000, amount: 284000, lead_time_days: 24, remarks: 'Includes travertine slab' },
@@ -141,8 +254,8 @@ function seedState(): LocalDbState {
       ],
     },
     {
-      id: 'q-kw-2', rfq_id: 'rfq-104', rfq_code: 'RFQ-2026-104', vendor_id: 'v-kalawood', vendor_name: 'KalaWood Architectural Joinery', vendor_initials: 'KW', vendor_specialty: 'Carpentry & Custom Millwork',
-      version: 2, channel: 'WhatsApp', submitted_at: '2026-12-09T17:45:00Z', notes: 'Revised fluted oak & baffle rates after value-engineering call.', total_amount: 1094600, is_latest: 1,
+      id: 'q-kw-2', org_id: 'org-meridian', rfq_id: 'rfq-104', rfq_code: 'RFQ-2026-104', vendor_id: 'v-kalawood', vendor_name: 'KalaWood Architectural Joinery', vendor_initials: 'KW', vendor_specialty: 'Carpentry & Custom Millwork',
+      version: 2, channel: 'WhatsApp', submitted_at: '2026-12-09T17:45:00Z', notes: 'Revised fluted oak & baffle rates after value-engineering call.', gst_percent: 18, freight_amount: 0, total_amount: 1094600, is_latest: 1,
       items: [
         { id: 'qi-5', quote_id: 'q-kw-2', boq_item_id: 'boq-101', unit_rate: 795, amount: 508800, lead_time_days: 18, remarks: 'Revised bulk veneer lot discount' },
         { id: 'qi-6', quote_id: 'q-kw-2', boq_item_id: 'boq-102', unit_rate: 136000, amount: 272000, lead_time_days: 22, remarks: 'Travertine sourced directly' },
@@ -151,8 +264,8 @@ function seedState(): LocalDbState {
       ],
     },
     {
-      id: 'q-ap-1', rfq_id: 'rfq-104', rfq_code: 'RFQ-2026-104', vendor_id: 'v-apex', vendor_name: 'Apex Modular & Joinery', vendor_initials: 'AM', vendor_specialty: 'Turnkey Millwork & Partitions',
-      version: 1, channel: 'Portal', submitted_at: '2026-12-07T11:20:00Z', notes: 'Factory-finished CNC joinery, 21-day dispatch.', total_amount: 1118400, is_latest: 1,
+      id: 'q-ap-1', org_id: 'org-meridian', rfq_id: 'rfq-104', rfq_code: 'RFQ-2026-104', vendor_id: 'v-apex', vendor_name: 'Apex Modular & Joinery', vendor_initials: 'AM', vendor_specialty: 'Turnkey Millwork & Partitions',
+      version: 1, channel: 'Portal', submitted_at: '2026-12-07T11:20:00Z', notes: 'Factory-finished CNC joinery, 21-day dispatch.', gst_percent: 18, freight_amount: 0, total_amount: 1118400, is_latest: 1,
       items: [
         { id: 'qi-9', quote_id: 'q-ap-1', boq_item_id: 'boq-101', unit_rate: 840, amount: 537600, lead_time_days: 15, remarks: 'CNC pre-finished panels' },
         { id: 'qi-10', quote_id: 'q-ap-1', boq_item_id: 'boq-102', unit_rate: 128000, amount: 256000, lead_time_days: 18, remarks: 'Best price on credenza' },
@@ -161,8 +274,8 @@ function seedState(): LocalDbState {
       ],
     },
     {
-      id: 'q-bf-1', rfq_id: 'rfq-104', rfq_code: 'RFQ-2026-104', vendor_id: 'v-brassform', vendor_name: 'Brass & Form Bespoke', vendor_initials: 'BF', vendor_specialty: 'Bespoke Joinery & Metalwork',
-      version: 1, channel: 'Email', submitted_at: '2026-12-08T16:05:00Z', notes: 'Bespoke hand-rubbed oil finish on credenzas & brass pivot doors.', total_amount: 1142000, is_latest: 1,
+      id: 'q-bf-1', org_id: 'org-meridian', rfq_id: 'rfq-104', rfq_code: 'RFQ-2026-104', vendor_id: 'v-brassform', vendor_name: 'Brass & Form Bespoke', vendor_initials: 'BF', vendor_specialty: 'Bespoke Joinery & Metalwork',
+      version: 1, channel: 'Email', submitted_at: '2026-12-08T16:05:00Z', notes: 'Bespoke hand-rubbed oil finish on credenzas & brass pivot doors.', gst_percent: 18, freight_amount: 0, total_amount: 1142000, is_latest: 1,
       items: [
         { id: 'qi-13', quote_id: 'q-bf-1', boq_item_id: 'boq-101', unit_rate: 880, amount: 563200, lead_time_days: 21, remarks: 'Hand-finished matte lacquer' },
         { id: 'qi-14', quote_id: 'q-bf-1', boq_item_id: 'boq-102', unit_rate: 139000, amount: 278000, lead_time_days: 25, remarks: 'Custom brass edge trim' },
@@ -171,8 +284,8 @@ function seedState(): LocalDbState {
       ],
     },
     {
-      id: 'q-lc-1', rfq_id: 'rfq-105', rfq_code: 'RFQ-2026-105', vendor_id: 'v-lumencraft', vendor_name: 'LumenCraft Architectural', vendor_initials: 'LC', vendor_specialty: 'Architectural Lighting & Controls',
-      version: 1, channel: 'Portal', submitted_at: '2026-12-10T10:30:00Z', notes: 'Includes MeanWell DALI-2 drivers & commissioning.', total_amount: 541100, is_latest: 1,
+      id: 'q-lc-1', org_id: 'org-meridian', rfq_id: 'rfq-105', rfq_code: 'RFQ-2026-105', vendor_id: 'v-lumencraft', vendor_name: 'LumenCraft Architectural', vendor_initials: 'LC', vendor_specialty: 'Architectural Lighting & Controls',
+      version: 1, channel: 'Portal', submitted_at: '2026-12-10T10:30:00Z', notes: 'Includes MeanWell DALI-2 drivers & commissioning.', gst_percent: 18, freight_amount: 0, total_amount: 541100, is_latest: 1,
       items: [
         { id: 'qi-17', quote_id: 'q-lc-1', boq_item_id: 'boq-105', unit_rate: 1120, amount: 207200, lead_time_days: 12, remarks: '48V DALI-2 profile' },
         { id: 'qi-18', quote_id: 'q-lc-1', boq_item_id: 'boq-106', unit_rate: 4450, amount: 195800, lead_time_days: 12, remarks: 'CRI 97+ optical louvers' },
@@ -182,20 +295,27 @@ function seedState(): LocalDbState {
   ];
 
   const price_history: PriceHistoryEntry[] = [
-    { id: 'ph-1', item_name: 'Fluted White Oak Veneer Wall Panelling', normalized_key: 'fluted white oak veneer wall panelling', unit: 'Sq.ft', rate: 825, vendor_name: 'KalaWood Architectural Joinery', project_name: 'Solstice Bistro — Indiranagar', rfq_code: 'RFQ-2026-078', package_name: 'Architectural Joinery & Millwork', recorded_at: '2026-09-14' },
-    { id: 'ph-2', item_name: 'Fluted White Oak Veneer Wall Panelling', normalized_key: 'fluted white oak veneer wall panelling', unit: 'Sq.ft', rate: 850, vendor_name: 'Apex Modular & Joinery', project_name: 'Kora Wellness Club', rfq_code: 'RFQ-2026-091', package_name: 'Architectural Joinery & Millwork', recorded_at: '2026-10-22' },
-    { id: 'ph-3', item_name: 'Executive Boardroom Credenza (3600mm)', normalized_key: 'executive boardroom credenza', unit: 'Nos', rate: 138500, vendor_name: 'KalaWood Architectural Joinery', project_name: 'Verve Capital Office', rfq_code: 'RFQ-2026-082', package_name: 'Architectural Joinery & Millwork', recorded_at: '2026-09-29' },
-    { id: 'ph-4', item_name: 'Acoustic Slatted Ceiling Baffles', normalized_key: 'acoustic slatted ceiling baffles', unit: 'R.ft', rate: 485, vendor_name: 'Apex Modular & Joinery', project_name: 'Verve Capital Office', rfq_code: 'RFQ-2026-082', package_name: 'Architectural Joinery & Millwork', recorded_at: '2026-09-29' },
-    { id: 'ph-5', item_name: 'Full-Height Concealed Pivot Doors', normalized_key: 'full-height concealed pivot doors', unit: 'Nos', rate: 18900, vendor_name: 'Brass & Form Bespoke', project_name: 'Aurelia Penthouse — Phase 1', rfq_code: 'RFQ-2026-096', package_name: 'Architectural Joinery & Millwork', recorded_at: '2026-11-04' },
-    { id: 'ph-6', item_name: 'Recessed Trimless Magnetic Track System', normalized_key: 'recessed trimless magnetic track system', unit: 'R.ft', rate: 1180, vendor_name: 'LumenCraft Architectural', project_name: 'Kora Wellness Club', rfq_code: 'RFQ-2026-092', package_name: 'Architectural Lighting & Automation', recorded_at: '2026-10-25' },
-    { id: 'ph-7', item_name: 'CRI 97+ Linear Wall Washer Modules', normalized_key: 'cri 97 linear wall washer modules', unit: 'Nos', rate: 4600, vendor_name: 'LumenCraft Architectural', project_name: 'Solstice Bistro — Indiranagar', rfq_code: 'RFQ-2026-079', package_name: 'Architectural Lighting & Automation', recorded_at: '2026-09-18' },
-    { id: 'ph-8', item_name: 'Honed Italian Travertine Slab Flooring', normalized_key: 'honed italian travertine slab flooring', unit: 'Sq.ft', rate: 680, vendor_name: 'Stone & Terra Surfaces', project_name: 'Aurelia Penthouse — Phase 1', rfq_code: 'RFQ-2026-097', package_name: 'Stone, Terrazzo & Wall Cladding', recorded_at: '2026-11-08' },
-    { id: 'ph-9', item_name: 'In-Situ Micro-Terrazzo Feature Wall', normalized_key: 'in-situ micro-terrazzo feature wall', unit: 'Sq.ft', rate: 410, vendor_name: 'Stone & Terra Surfaces', project_name: 'Solstice Bistro — Indiranagar', rfq_code: 'RFQ-2026-080', package_name: 'Stone, Terrazzo & Wall Cladding', recorded_at: '2026-09-20' },
-    { id: 'ph-10', item_name: 'Curved Boucle Modular Lounge Sofa', normalized_key: 'curved boucle modular lounge sofa', unit: 'Set', rate: 245000, vendor_name: 'Brass & Form Bespoke', project_name: 'Noor Boutique Hotel', rfq_code: 'RFQ-2026-064', package_name: 'Quick Lounge Loose Furniture', recorded_at: '2026-08-19' },
-    { id: 'ph-11', item_name: 'Monolithic Travertine Coffee Table', normalized_key: 'monolithic travertine coffee table', unit: 'Nos', rate: 68000, vendor_name: 'Stone & Terra Surfaces', project_name: 'Noor Boutique Hotel', rfq_code: 'RFQ-2026-064', package_name: 'Quick Lounge Loose Furniture', recorded_at: '2026-08-19' },
+    { id: 'ph-1', org_id: 'org-meridian', item_name: 'Fluted White Oak Veneer Wall Panelling', normalized_key: 'fluted white oak veneer wall panelling', unit: 'Sq.ft', rate: 825, vendor_name: 'KalaWood Architectural Joinery', project_name: 'Solstice Bistro — Indiranagar', rfq_code: 'RFQ-2026-078', package_name: 'Architectural Joinery & Millwork', recorded_at: '2026-09-14' },
+    { id: 'ph-2', org_id: 'org-meridian', item_name: 'Fluted White Oak Veneer Wall Panelling', normalized_key: 'fluted white oak veneer wall panelling', unit: 'Sq.ft', rate: 850, vendor_name: 'Apex Modular & Joinery', project_name: 'Kora Wellness Club', rfq_code: 'RFQ-2026-091', package_name: 'Architectural Joinery & Millwork', recorded_at: '2026-10-22' },
+    { id: 'ph-3', org_id: 'org-meridian', item_name: 'Executive Boardroom Credenza (3600mm)', normalized_key: 'executive boardroom credenza', unit: 'Nos', rate: 138500, vendor_name: 'KalaWood Architectural Joinery', project_name: 'Verve Capital Office', rfq_code: 'RFQ-2026-082', package_name: 'Architectural Joinery & Millwork', recorded_at: '2026-09-29' },
+    { id: 'ph-4', org_id: 'org-meridian', item_name: 'Acoustic Slatted Ceiling Baffles', normalized_key: 'acoustic slatted ceiling baffles', unit: 'R.ft', rate: 485, vendor_name: 'Apex Modular & Joinery', project_name: 'Verve Capital Office', rfq_code: 'RFQ-2026-082', package_name: 'Architectural Joinery & Millwork', recorded_at: '2026-09-29' },
+    { id: 'ph-5', org_id: 'org-meridian', item_name: 'Full-Height Concealed Pivot Doors', normalized_key: 'full-height concealed pivot doors', unit: 'Nos', rate: 18900, vendor_name: 'Brass & Form Bespoke', project_name: 'Aurelia Penthouse — Phase 1', rfq_code: 'RFQ-2026-096', package_name: 'Architectural Joinery & Millwork', recorded_at: '2026-11-04' },
+    { id: 'ph-6', org_id: 'org-meridian', item_name: 'Recessed Trimless Magnetic Track System', normalized_key: 'recessed trimless magnetic track system', unit: 'R.ft', rate: 1180, vendor_name: 'LumenCraft Architectural', project_name: 'Kora Wellness Club', rfq_code: 'RFQ-2026-092', package_name: 'Architectural Lighting & Automation', recorded_at: '2026-10-25' },
+    { id: 'ph-7', org_id: 'org-meridian', item_name: 'CRI 97+ Linear Wall Washer Modules', normalized_key: 'cri 97 linear wall washer modules', unit: 'Nos', rate: 4600, vendor_name: 'LumenCraft Architectural', project_name: 'Solstice Bistro — Indiranagar', rfq_code: 'RFQ-2026-079', package_name: 'Architectural Lighting & Automation', recorded_at: '2026-09-18' },
+    { id: 'ph-8', org_id: 'org-meridian', item_name: 'Honed Italian Travertine Slab Flooring', normalized_key: 'honed italian travertine slab flooring', unit: 'Sq.ft', rate: 680, vendor_name: 'Stone & Terra Surfaces', project_name: 'Aurelia Penthouse — Phase 1', rfq_code: 'RFQ-2026-097', package_name: 'Stone, Terrazzo & Wall Cladding', recorded_at: '2026-11-08' },
+    { id: 'ph-9', org_id: 'org-meridian', item_name: 'In-Situ Micro-Terrazzo Feature Wall', normalized_key: 'in-situ micro-terrazzo feature wall', unit: 'Sq.ft', rate: 410, vendor_name: 'Stone & Terra Surfaces', project_name: 'Solstice Bistro — Indiranagar', rfq_code: 'RFQ-2026-080', package_name: 'Stone, Terrazzo & Wall Cladding', recorded_at: '2026-09-20' },
+    { id: 'ph-10', org_id: 'org-meridian', item_name: 'Curved Boucle Modular Lounge Sofa', normalized_key: 'curved boucle modular lounge sofa', unit: 'Set', rate: 245000, vendor_name: 'Brass & Form Bespoke', project_name: 'Noor Boutique Hotel', rfq_code: 'RFQ-2026-064', package_name: 'Quick Lounge Loose Furniture', recorded_at: '2026-08-19' },
+    { id: 'ph-11', org_id: 'org-meridian', item_name: 'Monolithic Travertine Coffee Table', normalized_key: 'monolithic travertine coffee table', unit: 'Nos', rate: 68000, vendor_name: 'Stone & Terra Surfaces', project_name: 'Noor Boutique Hotel', rfq_code: 'RFQ-2026-064', package_name: 'Quick Lounge Loose Furniture', recorded_at: '2026-08-19' },
+  ];
+
+  const audit_logs: AuditLog[] = [
+    { id: 'aud-1', org_id: 'org-meridian', actor_name: 'Meera Nair', action: 'org_created', details: 'Initialized Multi-Client Studio subscription and Client Portals.', created_at: '2026-11-10T09:00:00Z' },
   ];
 
   return {
+    organizations,
+    client_portals,
+    audit_logs,
     users,
     projects,
     packages,
@@ -212,7 +332,7 @@ function loadState(): LocalDbState {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) return JSON.parse(raw) as LocalDbState;
   } catch {
-    // ignore corrupted storage
+    // fallback
   }
   const seeded = seedState();
   saveState(seeded);
@@ -240,10 +360,7 @@ function buildBundle(state: LocalDbState, projectId: string): ProjectBundle {
     .reverse()
     .map((r) => ({
       ...r,
-      quotes: state.quotes
-        .filter((q) => q.rfq_id === r.id)
-        .slice()
-        .reverse(),
+      quotes: state.quotes.filter((q) => q.rfq_id === r.id).slice().reverse(),
     }));
   const selections = state.selections.filter((s) => s.project_id === projectId);
   const error_report: ErrorReportItem[] = boq_items
@@ -259,15 +376,151 @@ function buildBundle(state: LocalDbState, projectId: string): ProjectBundle {
   return { project, packages, boq_items, error_report, rfqs, selections };
 }
 
-export function localBootstrap(projectId?: string): BootstrapPayload {
+export function localBootstrap(orgId?: string, projectId?: string): BootstrapPayload {
   const state = loadState();
-  const activeId = projectId || state.projects[0]?.id;
+  const activeOrg = state.organizations.find((o) => o.id === orgId) || state.organizations[0];
+  const oid = activeOrg.id;
+  const orgProjects = state.projects.filter((p) => p.org_id === oid);
+  const activePid = orgProjects.some((p) => p.id === projectId) ? projectId : orgProjects[0]?.id;
+
   return {
-    users: state.users,
-    projects: state.projects,
-    active_project: activeId ? buildBundle(state, activeId) : null,
-    price_history: state.price_history,
+    organizations: state.organizations,
+    active_organization: activeOrg,
+    active_plan: getPlanSpec(activeOrg.plan_id),
+    plans: PLANS,
+    client_portals: state.client_portals
+      .filter((cp) => cp.org_id === oid)
+      .map((cp) => ({
+        ...cp,
+        project_name: state.projects.find((p) => p.id === cp.project_id)?.name || '',
+      })),
+    audit_logs: state.audit_logs.filter((a) => a.org_id === oid).slice(0, 20),
+    users: state.users.filter((u) => u.org_id === oid),
+    projects: orgProjects,
+    active_project: activePid ? buildBundle(state, activePid) : null,
+    price_history: state.price_history.filter((h) => h.org_id === oid),
   };
+}
+
+export function localSignup(payload: {
+  org_name: string;
+  admin_name: string;
+  email: string;
+  plan_id: string;
+  portal_mode: PortalMode;
+}): BootstrapPayload {
+  const state = loadState();
+  const oid = uid('org');
+  const plan = getPlanSpec(payload.plan_id);
+  const effectiveMode: PortalMode = !plan.limits.multi_client_portal ? 'single_client' : payload.portal_mode;
+  const created = nowIso();
+
+  state.organizations.push({
+    id: oid,
+    name: payload.org_name.trim(),
+    slug: payload.org_name.toLowerCase().replace(/[^a-z0-9]+/g, '-'),
+    portal_mode: effectiveMode,
+    brand_color: '#ff385c',
+    custom_domain: '',
+    plan_id: plan.id,
+    subscription_status: 'trialing',
+    ai_boq_used: 0,
+    billing_provider: 'stripe_test',
+    created_at: created,
+  });
+
+  const adminId = uid('u');
+  const initials = payload.admin_name.trim().split(/\s+/).map((p) => p[0]?.toUpperCase() || '').join('').slice(0, 2) || 'AD';
+  state.users.push({
+    id: adminId,
+    org_id: oid,
+    name: payload.admin_name.trim(),
+    email: payload.email.trim(),
+    role: 'Admin',
+    specialty: 'Workspace Owner',
+    company: payload.org_name.trim(),
+    avatar_initials: initials,
+    created_at: created,
+  });
+
+  const pid = uid('proj');
+  state.projects.push({
+    id: pid,
+    org_id: oid,
+    name: `${payload.org_name.trim()} — Flagship Project`,
+    client: payload.org_name.trim(),
+    location: 'Bengaluru, KA',
+    area_sqft: 3200,
+    boq_route: 'excel',
+    status: 'BOQ Intake',
+    created_by: adminId,
+    created_at: created,
+  });
+
+  addAudit(state, oid, payload.admin_name.trim(), 'workspace_signup', `Subscribed to ${plan.name} (${effectiveMode}).`);
+  saveState(state);
+  return localBootstrap(oid, pid);
+}
+
+export function localUpdateSubscription(
+  orgId: string,
+  payload: { plan_id: string; portal_mode: PortalMode; brand_color: string; custom_domain: string },
+): BootstrapPayload {
+  const state = loadState();
+  const org = state.organizations.find((o) => o.id === orgId);
+  if (!org) throw new Error('Organization not found');
+  const plan = getPlanSpec(payload.plan_id);
+  org.plan_id = plan.id;
+  org.portal_mode = !plan.limits.multi_client_portal ? 'single_client' : payload.portal_mode;
+  org.brand_color = payload.brand_color;
+  org.custom_domain = payload.custom_domain;
+  org.subscription_status = 'active';
+  addAudit(state, orgId, 'Admin', 'subscription_updated', `Switched to ${plan.name} (${org.portal_mode}).`);
+  saveState(state);
+  return localBootstrap(orgId);
+}
+
+export function localCreateClientPortal(
+  orgId: string,
+  payload: {
+    project_id: string;
+    client_name: string;
+    show_vendor_names: boolean;
+    show_unit_rates: boolean;
+    allow_client_approval: boolean;
+  },
+): BootstrapPayload {
+  const state = loadState();
+  const slugBase = payload.client_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'client';
+  state.client_portals.unshift({
+    id: uid('cp'),
+    org_id: orgId,
+    project_id: payload.project_id,
+    project_name: state.projects.find((p) => p.id === payload.project_id)?.name || '',
+    client_name: payload.client_name.trim(),
+    portal_slug: `${slugBase}-${Math.random().toString(36).slice(2, 6)}`,
+    access_token: `cp_tok_${Math.random().toString(36).slice(2, 10)}`,
+    show_vendor_names: payload.show_vendor_names ? 1 : 0,
+    show_unit_rates: payload.show_unit_rates ? 1 : 0,
+    allow_client_approval: payload.allow_client_approval ? 1 : 0,
+    client_approved_at: '',
+    client_approval_note: '',
+    created_at: nowIso(),
+  });
+  addAudit(state, orgId, 'Admin', 'client_portal_created', `Created Single-Client Portal for ${payload.client_name.trim()}.`);
+  saveState(state);
+  return localBootstrap(orgId, payload.project_id);
+}
+
+export function localApproveClientPortal(slug: string, note: string): BootstrapPayload {
+  const state = loadState();
+  const cp = state.client_portals.find((c) => c.portal_slug === slug);
+  if (!cp) throw new Error('Client portal not found');
+  cp.client_approved_at = nowIso();
+  cp.client_approval_note = note.trim();
+  addAudit(state, cp.org_id, cp.client_name, 'client_approved', `Client signed off selection via Single-Client Portal (${slug}).`);
+  saveState(state);
+  return localBootstrap(cp.org_id, cp.project_id);
 }
 
 export function localGetProject(projectId: string): ProjectBundle {
@@ -280,26 +533,33 @@ export function localCreateUser(payload: {
   role: string;
   specialty: string;
   company: string;
+  phone?: string;
+  org_id?: string;
 }): User {
   const state = loadState();
-  const initials =
-    payload.name
-      .trim()
-      .split(/\s+/)
-      .map((p) => p[0]?.toUpperCase() || '')
-      .join('')
-      .slice(0, 2) || 'TM';
+  const oid = payload.org_id || state.organizations[0].id;
+  const org = state.organizations.find((o) => o.id === oid)!;
+  const plan = getPlanSpec(org.plan_id);
+  const seatCount = state.users.filter((u) => u.org_id === oid && u.role !== 'Vendor').length;
+  if (payload.role !== 'Vendor' && seatCount >= plan.limits.max_team_seats) {
+    throw new Error(`${plan.name} limit reached (${plan.limits.max_team_seats} team seats). Upgrade to add more.`);
+  }
+
+  const initials = payload.name.trim().split(/\s+/).map((p) => p[0]?.toUpperCase() || '').join('').slice(0, 2) || 'TM';
   const user: User = {
     id: uid('u'),
+    org_id: oid,
     name: payload.name.trim(),
     email: payload.email.trim(),
     role: payload.role as User['role'],
     specialty: payload.specialty.trim(),
     company: payload.company.trim(),
+    phone: (payload.phone || '').trim(),
     avatar_initials: initials,
     created_at: nowIso(),
   };
   state.users.push(user);
+  addAudit(state, oid, 'Admin', 'user_onboarded', `Added ${user.name} (${user.role}).`);
   saveState(state);
   return user;
 }
@@ -311,10 +571,22 @@ export function localCreateProject(payload: {
   area_sqft: number;
   boq_route: string;
   created_by: string;
+  org_id?: string;
 }): ProjectBundle {
   const state = loadState();
+  const oid = payload.org_id || state.organizations[0].id;
+  const org = state.organizations.find((o) => o.id === oid)!;
+  const plan = getPlanSpec(org.plan_id);
+  const projCount = state.projects.filter((p) => p.org_id === oid).length;
+  if (projCount >= plan.limits.max_active_projects) {
+    throw new Error(
+      `${plan.name} allows ${plan.limits.max_active_projects} active project(s). Upgrade to Multi-Client Studio in Billing & Portals.`,
+    );
+  }
+
   const proj: Project = {
     id: uid('proj'),
+    org_id: oid,
     name: payload.name.trim(),
     client: payload.client.trim(),
     location: payload.location.trim(),
@@ -325,11 +597,13 @@ export function localCreateProject(payload: {
     created_at: nowIso(),
   };
   state.projects.push(proj);
+  addAudit(state, oid, 'Admin', 'project_created', `Created project '${proj.name}'.`);
   saveState(state);
   return buildBundle(state, proj.id);
 }
 
 function validateBoqDraft(
+  orgId: string,
   projectId: string,
   route: BoqRoute,
   rawRows: Array<{
@@ -376,6 +650,7 @@ function validateBoqDraft(
 
     return {
       id: uid('boq'),
+      org_id: orgId,
       project_id: projectId,
       package_id: null,
       source_route: route,
@@ -397,20 +672,17 @@ export function localCopyPastePackage(
   projectId: string,
   payload: {
     package_name: string;
-    lines: Array<{
-      item_code?: string;
-      description: string;
-      specification?: string;
-      quantity: number;
-      unit: string;
-    }>;
+    lines: Array<{ item_code?: string; description: string; specification?: string; quantity: number; unit: string }>;
   },
 ): ProjectBundle {
   const state = loadState();
+  const proj = state.projects.find((p) => p.id === projectId)!;
+  const oid = proj.org_id || state.organizations[0].id;
   const created = nowIso();
   const pkgId = uid('pkg');
   state.packages.push({
     id: pkgId,
+    org_id: oid,
     project_id: projectId,
     name: payload.package_name.trim(),
     source_route: 'copy_paste',
@@ -420,6 +692,7 @@ export function localCopyPastePackage(
   payload.lines.forEach((line, idx) => {
     state.boq_items.push({
       id: uid('boq'),
+      org_id: oid,
       project_id: projectId,
       package_id: pkgId,
       source_route: 'copy_paste',
@@ -435,11 +708,8 @@ export function localCopyPastePackage(
       created_at: created,
     });
   });
-  const proj = state.projects.find((p) => p.id === projectId);
-  if (proj) {
-    proj.boq_route = 'copy_paste';
-    proj.status = 'Packages Ready';
-  }
+  proj.boq_route = 'copy_paste';
+  proj.status = 'Packages Ready';
   saveState(state);
   return buildBundle(state, projectId);
 }
@@ -477,17 +747,16 @@ export async function localUploadExcelBoq(projectId: string, file: File): Promis
     }));
 
   const state = loadState();
+  const proj = state.projects.find((p) => p.id === projectId)!;
+  const oid = proj.org_id || state.organizations[0].id;
   state.boq_items = state.boq_items.filter((i) => !(i.project_id === projectId && !i.package_id));
-  const validated = validateBoqDraft(projectId, 'excel', rawRows);
+  const validated = validateBoqDraft(oid, projectId, 'excel', rawRows);
   state.boq_items.push(...validated);
 
-  const proj = state.projects.find((p) => p.id === projectId);
-  if (proj) {
-    proj.boq_route = 'excel';
-    proj.status = validated.some((v) => v.validation_status === 'error')
-      ? 'Validation Errors'
-      : 'Validated — Ready to Package';
-  }
+  proj.boq_route = 'excel';
+  proj.status = validated.some((v) => v.validation_status === 'error')
+    ? 'Validation Errors'
+    : 'Validated — Ready to Package';
   saveState(state);
   return buildBundle(state, projectId);
 }
@@ -509,14 +778,20 @@ export async function localUploadAiBoq(
   projectId: string,
   opts: { file?: File; rawText?: string },
 ): Promise<ProjectBundle> {
+  const statePre = loadState();
+  const projPre = statePre.projects.find((p) => p.id === projectId)!;
+  const oid = projPre.org_id || statePre.organizations[0].id;
+  const orgPre = statePre.organizations.find((o) => o.id === oid)!;
+  const plan = getPlanSpec(orgPre.plan_id);
+  if (orgPre.ai_boq_used >= plan.limits.max_ai_boq_per_month) {
+    throw new Error(`Monthly AI BOQ quota reached for ${plan.name}. Upgrade in Billing & Portals.`);
+  }
+
   if (opts.file && opts.file.name.toLowerCase().endsWith('.xlsx')) {
     return localUploadExcelBoq(projectId, opts.file);
   }
   const text = opts.file ? await opts.file.text() : opts.rawText || '';
-  const lines = text
-    .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter(Boolean);
+  const lines = text.split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
 
   const qtyUnitRe = /(\d+(?:[.,]\d+)?)\s*(sq\.?ft|sqft|sft|r\.?ft|rft|sq\.?m|sqm|nos|no|sets?|lots?|kgs?|mtrs?|rmt|pairs?|units?)\b/i;
   const unitMap: Record<string, string> = {
@@ -574,17 +849,17 @@ export async function localUploadAiBoq(
   if (!drafted.length) throw new Error('AI could not extract BOQ lines from the provided input.');
 
   const state = loadState();
+  const proj = state.projects.find((p) => p.id === projectId)!;
+  const org = state.organizations.find((o) => o.id === oid)!;
   state.boq_items = state.boq_items.filter((i) => !(i.project_id === projectId && !i.package_id));
-  const validated = validateBoqDraft(projectId, 'ai_upload', drafted);
+  const validated = validateBoqDraft(oid, projectId, 'ai_upload', drafted);
   state.boq_items.push(...validated);
 
-  const proj = state.projects.find((p) => p.id === projectId);
-  if (proj) {
-    proj.boq_route = 'ai_upload';
-    proj.status = validated.some((v) => v.validation_status === 'error')
-      ? 'Validation Errors'
-      : 'Validated — Ready to Package';
-  }
+  org.ai_boq_used += 1;
+  proj.boq_route = 'ai_upload';
+  proj.status = validated.some((v) => v.validation_status === 'error')
+    ? 'Validation Errors'
+    : 'Validated — Ready to Package';
   saveState(state);
   return buildBundle(state, projectId);
 }
@@ -602,7 +877,9 @@ export function localRevalidateBoq(
   }>,
 ): ProjectBundle {
   const state = loadState();
-  const revalidated = validateBoqDraft(projectId, 'excel', rows);
+  const proj = state.projects.find((p) => p.id === projectId)!;
+  const oid = proj.org_id || state.organizations[0].id;
+  const revalidated = validateBoqDraft(oid, projectId, 'excel', rows);
   rows.forEach((orig, idx) => {
     const target = state.boq_items.find((b) => b.id === orig.id && b.project_id === projectId);
     const v = revalidated[idx];
@@ -617,18 +894,17 @@ export function localRevalidateBoq(
       target.validation_error = v.validation_error;
     }
   });
-  const proj = state.projects.find((p) => p.id === projectId);
-  if (proj) {
-    proj.status = state.boq_items.some((b) => b.project_id === projectId && !b.package_id && b.validation_status === 'error')
-      ? 'Validation Errors'
-      : 'Validated — Ready to Package';
-  }
+  proj.status = state.boq_items.some((b) => b.project_id === projectId && !b.package_id && b.validation_status === 'error')
+    ? 'Validation Errors'
+    : 'Validated — Ready to Package';
   saveState(state);
   return buildBundle(state, projectId);
 }
 
 export function localCreatePackagesFromBoq(projectId: string): ProjectBundle {
   const state = loadState();
+  const proj = state.projects.find((p) => p.id === projectId)!;
+  const oid = proj.org_id || state.organizations[0].id;
   const unassigned = state.boq_items.filter((b) => b.project_id === projectId && !b.package_id);
   if (!unassigned.length) throw new Error('No unpackaged BOQ items to group.');
   if (unassigned.some((i) => i.validation_status === 'error')) {
@@ -648,6 +924,7 @@ export function localCreatePackagesFromBoq(projectId: string): ProjectBundle {
       pid = uid('pkg');
       state.packages.push({
         id: pid,
+        org_id: oid,
         project_id: projectId,
         name: item.package_name.trim(),
         source_route: item.source_route,
@@ -659,8 +936,7 @@ export function localCreatePackagesFromBoq(projectId: string): ProjectBundle {
     item.package_id = pid;
   }
 
-  const proj = state.projects.find((p) => p.id === projectId);
-  if (proj) proj.status = 'Packages Ready';
+  proj.status = 'Packages Ready';
   saveState(state);
   return buildBundle(state, projectId);
 }
@@ -676,6 +952,8 @@ export function localCreateRfq(
   },
 ): ProjectBundle {
   const state = loadState();
+  const proj = state.projects.find((p) => p.id === projectId)!;
+  const oid = proj.org_id || state.organizations[0].id;
   let n = 104 + state.rfqs.length + 1;
   let rfqCode = `RFQ-2026-${n}`;
   while (state.rfqs.some((r) => r.rfq_code === rfqCode)) {
@@ -684,6 +962,7 @@ export function localCreateRfq(
   }
   state.rfqs.push({
     id: uid('rfq'),
+    org_id: oid,
     project_id: projectId,
     rfq_code: rfqCode,
     title: payload.title.trim(),
@@ -697,8 +976,8 @@ export function localCreateRfq(
   state.packages.forEach((p) => {
     if (payload.package_ids.includes(p.id)) p.status = 'rfq_issued';
   });
-  const proj = state.projects.find((p) => p.id === projectId);
-  if (proj) proj.status = 'RFQ Issued';
+  proj.status = 'RFQ Issued';
+  addAudit(state, oid, 'Purchase', 'rfq_created', `Issued ${rfqCode} to ${payload.vendor_ids.length} vendor(s).`);
   saveState(state);
   return buildBundle(state, projectId);
 }
@@ -721,6 +1000,7 @@ export function localSubmitQuote(payload: {
   const vendor = state.users.find((u) => u.id === payload.vendor_id);
   if (!vendor) throw new Error('Vendor not found.');
   const proj = state.projects.find((p) => p.id === rfq.project_id)!;
+  const oid = rfq.org_id || proj.org_id || state.organizations[0].id;
 
   const prior = state.quotes.filter((q) => q.rfq_id === rfq.id && q.vendor_id === vendor.id);
   const nextVer = prior.reduce((m, q) => Math.max(m, q.version), 0) + 1;
@@ -738,6 +1018,7 @@ export function localSubmitQuote(payload: {
       total += amt;
       state.price_history.unshift({
         id: uid('ph'),
+        org_id: oid,
         item_name: boq.description,
         normalized_key: normalizeKey(boq.description),
         unit: boq.unit || 'Nos',
@@ -762,6 +1043,7 @@ export function localSubmitQuote(payload: {
 
   state.quotes.push({
     id: qid,
+    org_id: oid,
     rfq_id: rfq.id,
     rfq_code: rfq.rfq_code,
     vendor_id: vendor.id,
@@ -772,11 +1054,14 @@ export function localSubmitQuote(payload: {
     channel: payload.channel,
     submitted_at: nowIso(),
     notes: payload.notes.trim(),
+    gst_percent: 18,
+    freight_amount: 0,
     total_amount: Math.round(total * 100) / 100,
     is_latest: 1,
     items: qItems,
   });
   proj.status = 'Comparison Ready';
+  addAudit(state, oid, vendor.name, 'quote_saved', `Saved ${rfq.rfq_code} v${nextVer} via ${payload.channel}.`);
   saveState(state);
   return buildBundle(state, rfq.project_id);
 }
@@ -796,6 +1081,8 @@ export function localSelectVendors(
   },
 ): ProjectBundle {
   const state = loadState();
+  const proj = state.projects.find((p) => p.id === projectId)!;
+  const oid = proj.org_id || state.organizations[0].id;
   state.selections = state.selections.filter((s) => s.rfq_id !== payload.rfq_id);
   const selectedAt = nowIso();
   for (const aw of payload.awards) {
@@ -803,6 +1090,7 @@ export function localSelectVendors(
     const pkg = state.packages.find((p) => p.id === aw.package_id);
     state.selections.push({
       id: uid('sel'),
+      org_id: oid,
       project_id: projectId,
       rfq_id: payload.rfq_id,
       mode: payload.mode,
@@ -820,17 +1108,18 @@ export function localSelectVendors(
   }
   const rfq = state.rfqs.find((r) => r.id === payload.rfq_id);
   if (rfq) rfq.status = 'awarded';
-  const proj = state.projects.find((p) => p.id === projectId);
-  if (proj) proj.status = 'Vendor Selected (PO Outside Scope)';
+  proj.status = 'Vendor Selected (PO Outside Scope)';
+  addAudit(state, oid, 'Purchase', 'vendor_selected', `Confirmed ${payload.mode} selection for ${rfq?.rfq_code || payload.rfq_id}.`);
   saveState(state);
   return buildBundle(state, projectId);
 }
 
-export function localFetchPriceHistory(q = ''): PriceHistoryEntry[] {
+export function localFetchPriceHistory(orgId: string, q = ''): PriceHistoryEntry[] {
   const state = loadState();
-  if (!q.trim()) return state.price_history;
+  const scoped = state.price_history.filter((e) => e.org_id === orgId);
+  if (!q.trim()) return scoped;
   const low = q.trim().toLowerCase();
-  return state.price_history.filter(
+  return scoped.filter(
     (e) =>
       e.item_name.toLowerCase().includes(low) ||
       e.package_name.toLowerCase().includes(low) ||

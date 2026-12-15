@@ -1,13 +1,16 @@
 import type {
   BootstrapPayload,
+  PortalMode,
   PriceHistoryEntry,
   ProjectBundle,
   QuoteChannel,
   User,
 } from './types';
 import {
+  localApproveClientPortal,
   localBootstrap,
   localCopyPastePackage,
+  localCreateClientPortal,
   localCreatePackagesFromBoq,
   localCreateProject,
   localCreateRfq,
@@ -18,7 +21,9 @@ import {
   localGetProject,
   localRevalidateBoq,
   localSelectVendors,
+  localSignup,
   localSubmitQuote,
+  localUpdateSubscription,
   localUploadAiBoq,
   localUploadExcelBoq,
   localUploadQuoteExcel,
@@ -31,7 +36,6 @@ let detectedBackend: boolean | null = null;
 
 export async function isBackendAvailable(): Promise<boolean> {
   if (detectedBackend !== null) return detectedBackend;
-  // On GitHub Pages (*.github.io), immediately run in browser-native mode
   if (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')) {
     detectedBackend = false;
     return false;
@@ -68,13 +72,91 @@ async function handleJson<T>(res: Response): Promise<T> {
   return res.json() as Promise<T>;
 }
 
-export async function fetchBootstrap(projectId?: string): Promise<BootstrapPayload> {
+export async function fetchBootstrap(orgId?: string, projectId?: string): Promise<BootstrapPayload> {
   if (!(await isBackendAvailable())) {
-    return localBootstrap(projectId);
+    return localBootstrap(orgId, projectId);
   }
-  const qs = projectId ? `?project_id=${encodeURIComponent(projectId)}` : '';
+  const params = new URLSearchParams();
+  if (orgId) params.set('org_id', orgId);
+  if (projectId) params.set('project_id', projectId);
+  const qs = params.toString() ? `?${params.toString()}` : '';
   const res = await fetch(`${BASE}/bootstrap${qs}`);
   return handleJson<BootstrapPayload>(res);
+}
+
+export async function signupWorkspace(payload: {
+  org_name: string;
+  admin_name: string;
+  email: string;
+  password: string;
+  plan_id: string;
+  portal_mode: PortalMode;
+}): Promise<BootstrapPayload> {
+  if (!(await isBackendAvailable())) {
+    return localSignup(payload);
+  }
+  const res = await fetch(`${BASE}/auth/signup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const data = await handleJson<{ token: string; bootstrap: BootstrapPayload }>(res);
+  return data.bootstrap;
+}
+
+export async function updateSubscription(
+  orgId: string,
+  payload: { plan_id: string; portal_mode: PortalMode; brand_color: string; custom_domain: string },
+): Promise<BootstrapPayload> {
+  if (!(await isBackendAvailable())) {
+    return localUpdateSubscription(orgId, payload);
+  }
+  const res = await fetch(`${BASE}/orgs/${encodeURIComponent(orgId)}/subscription`, {
+    method: 'PUT',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleJson<BootstrapPayload>(res);
+}
+
+export async function createClientPortal(
+  orgId: string,
+  payload: {
+    project_id: string;
+    client_name: string;
+    show_vendor_names: boolean;
+    show_unit_rates: boolean;
+    allow_client_approval: boolean;
+  },
+): Promise<BootstrapPayload> {
+  if (!(await isBackendAvailable())) {
+    return localCreateClientPortal(orgId, payload);
+  }
+  const res = await fetch(`${BASE}/orgs/${encodeURIComponent(orgId)}/client-portals`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleJson<BootstrapPayload>(res);
+}
+
+export async function approveClientPortal(
+  slug: string,
+  token: string,
+  note: string,
+  orgId?: string,
+  projectId?: string,
+): Promise<BootstrapPayload> {
+  if (!(await isBackendAvailable())) {
+    return localApproveClientPortal(slug, note);
+  }
+  const res = await fetch(`${BASE}/client-portal/${encodeURIComponent(slug)}/approve`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ token, note }),
+  });
+  await handleJson(res);
+  return fetchBootstrap(orgId, projectId);
 }
 
 export async function fetchProject(projectId: string): Promise<ProjectBundle> {
@@ -91,6 +173,8 @@ export async function createUser(payload: {
   role: string;
   specialty: string;
   company: string;
+  phone?: string;
+  org_id?: string;
 }): Promise<User> {
   if (!(await isBackendAvailable())) {
     return localCreateUser(payload);
@@ -110,6 +194,7 @@ export async function createProject(payload: {
   area_sqft: number;
   boq_route: string;
   created_by: string;
+  org_id?: string;
 }): Promise<ProjectBundle> {
   if (!(await isBackendAvailable())) {
     return localCreateProject(payload);
@@ -331,12 +416,13 @@ export async function selectVendors(
   return handleJson<ProjectBundle>(res);
 }
 
-export async function fetchPriceHistory(q = ''): Promise<PriceHistoryEntry[]> {
+export async function fetchPriceHistory(orgId = 'org-meridian', q = ''): Promise<PriceHistoryEntry[]> {
   if (!(await isBackendAvailable())) {
-    return localFetchPriceHistory(q);
+    return localFetchPriceHistory(orgId, q);
   }
-  const qs = q ? `?q=${encodeURIComponent(q)}` : '';
-  const res = await fetch(`${BASE}/price-history${qs}`);
+  const params = new URLSearchParams({ org_id: orgId });
+  if (q) params.set('q', q);
+  const res = await fetch(`${BASE}/price-history?${params.toString()}`);
   return handleJson<PriceHistoryEntry[]>(res);
 }
 

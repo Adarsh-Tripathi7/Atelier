@@ -2,11 +2,14 @@ export type UserRole =
   | 'Admin'
   | 'Design & Techno-Commercial'
   | 'Purchase'
+  | 'Client'
   | 'Vendor';
 
 export type BoqRoute = 'copy_paste' | 'excel' | 'ai_upload';
 
 export type QuoteChannel = 'Portal' | 'Email' | 'WhatsApp';
+
+export type PortalMode = 'multi_client' | 'single_client';
 
 export type WorkspaceTab =
   | 'overview'
@@ -14,21 +17,86 @@ export type WorkspaceTab =
   | 'boq'
   | 'purchase'
   | 'vendor'
-  | 'history';
+  | 'history'
+  | 'client_portal'
+  | 'billing';
+
+export interface PlanLimits {
+  max_active_projects: number;
+  max_team_seats: number;
+  max_ai_boq_per_month: number;
+  multi_client_portal: boolean;
+  whatsapp_auto_dispatch: boolean;
+  white_label_portal: boolean;
+}
+
+export interface PlanSpec {
+  id: string;
+  name: string;
+  portal_mode: PortalMode;
+  price_monthly_inr: number;
+  price_monthly_usd: number;
+  tagline: string;
+  recommended?: boolean;
+  limits: PlanLimits;
+  features: string[];
+}
+
+export interface Organization {
+  id: string;
+  name: string;
+  slug: string;
+  portal_mode: PortalMode;
+  brand_color: string;
+  custom_domain: string;
+  plan_id: string;
+  subscription_status: 'active' | 'trialing' | 'past_due' | 'canceled';
+  ai_boq_used: number;
+  billing_provider: string;
+  created_at: string;
+}
+
+export interface ClientPortal {
+  id: string;
+  org_id: string;
+  project_id: string;
+  project_name?: string;
+  client_name: string;
+  portal_slug: string;
+  access_token: string;
+  show_vendor_names: number | boolean;
+  show_unit_rates: number | boolean;
+  allow_client_approval: number | boolean;
+  client_approved_at: string;
+  client_approval_note: string;
+  created_at: string;
+}
+
+export interface AuditLog {
+  id: string;
+  org_id: string;
+  actor_name: string;
+  action: string;
+  details: string;
+  created_at: string;
+}
 
 export interface User {
   id: string;
+  org_id?: string;
   name: string;
   email: string;
   role: UserRole;
   specialty: string;
   company: string;
+  phone?: string;
   avatar_initials: string;
   created_at: string;
 }
 
 export interface Project {
   id: string;
+  org_id?: string;
   name: string;
   client: string;
   location: string;
@@ -41,6 +109,7 @@ export interface Project {
 
 export interface Package {
   id: string;
+  org_id?: string;
   project_id: string;
   name: string;
   source_route: BoqRoute;
@@ -50,6 +119,7 @@ export interface Package {
 
 export interface BoqItem {
   id: string;
+  org_id?: string;
   project_id: string;
   package_id: string | null;
   source_route: BoqRoute;
@@ -85,6 +155,7 @@ export interface QuoteItem {
 
 export interface Quote {
   id: string;
+  org_id?: string;
   rfq_id: string;
   rfq_code: string;
   vendor_id: string;
@@ -95,6 +166,8 @@ export interface Quote {
   channel: QuoteChannel;
   submitted_at: string;
   notes: string;
+  gst_percent?: number;
+  freight_amount?: number;
   total_amount: number;
   is_latest: number;
   items: QuoteItem[];
@@ -102,6 +175,7 @@ export interface Quote {
 
 export interface Rfq {
   id: string;
+  org_id?: string;
   project_id: string;
   rfq_code: string;
   title: string;
@@ -116,6 +190,7 @@ export interface Rfq {
 
 export interface Selection {
   id: string;
+  org_id?: string;
   project_id: string;
   rfq_id: string;
   mode: 'package' | 'split_line';
@@ -132,6 +207,7 @@ export interface Selection {
 
 export interface PriceHistoryEntry {
   id: string;
+  org_id?: string;
   item_name: string;
   normalized_key: string;
   unit: string;
@@ -153,6 +229,12 @@ export interface ProjectBundle {
 }
 
 export interface BootstrapPayload {
+  organizations: Organization[];
+  active_organization: Organization;
+  active_plan: PlanSpec;
+  plans: PlanSpec[];
+  client_portals: ClientPortal[];
+  audit_logs: AuditLog[];
   users: User[];
   projects: Project[];
   active_project: ProjectBundle | null;
