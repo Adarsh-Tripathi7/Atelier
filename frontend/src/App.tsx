@@ -41,6 +41,7 @@ import type {
   WorkspaceTab,
 } from './types';
 import { AuthGate } from './components/AuthGate';
+import { AtelierLogo } from './components/AtelierLogo';
 import { WorkflowOverview } from './components/WorkflowOverview';
 import { AdminWorkspace } from './components/AdminWorkspace';
 import { BoqStudio } from './components/BoqStudio';
@@ -345,8 +346,8 @@ export function App() {
       <div className="min-h-screen bg-[#faf9f5] text-[#141413]">
         <header className="border-b border-[#dedcd1] bg-[#141413] text-[#faf9f5]">
           <div className="mx-auto flex h-14 max-w-[1160px] items-center justify-between px-4 sm:px-8">
-            <div className="flex items-center gap-2.5">
-              <span className="h-2 w-2 rounded-full bg-[#34d399]" />
+            <div className="flex items-center gap-3">
+              <AtelierLogo tone="on-dark" size={26} showWordmark={false} />
               <span className="text-[14px] font-semibold">{isolatedClient.organization.name}</span>
               <span className="text-[#87867f]">·</span>
               <span className="text-[13px] text-[#b0aea5]">Client Portal</span>
@@ -397,7 +398,8 @@ export function App() {
       <div className="min-h-screen bg-[#faf9f5] text-[#141413]">
         <header className="border-b border-[#dedcd1] bg-[#141413] text-[#faf9f5]">
           <div className="mx-auto flex h-14 max-w-[1160px] items-center justify-between px-4 sm:px-8">
-            <div className="flex items-center gap-2.5">
+            <div className="flex items-center gap-3">
+              <AtelierLogo tone="on-dark" size={26} showWordmark={false} />
               <span className="text-[14px] font-semibold">{isolatedVendor.organization.name}</span>
               <span className="text-[#87867f]">·</span>
               <span className="text-[13px] text-[#b0aea5]">Private Vendor Quote Portal</span>
@@ -464,9 +466,7 @@ export function App() {
       <div className="bg-[#141413] text-[#faf9f5]">
         <div className="mx-auto flex min-h-11 max-w-[1280px] flex-wrap items-center justify-between gap-2 px-4 py-1.5 sm:px-8">
           <div className="flex items-center gap-3">
-            <span className="text-[13px] font-bold tracking-[-0.02em]">
-              Atelier RFQ
-            </span>
+            <AtelierLogo tone="on-dark" size={24} />
 
             {/* Multi-Organization Switcher: ONLY visible to Platform Super-Admin */}
             {session.mode === 'super_admin' && organizations.length > 0 && activeOrg ? (

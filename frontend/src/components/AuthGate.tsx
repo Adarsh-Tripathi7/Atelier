@@ -14,6 +14,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import type { AuthSession, BootstrapPayload, PortalMode } from '../types';
+import { AtelierLogo } from './AtelierLogo';
 import {
   forgotPassword,
   googleSignIn,
@@ -331,12 +332,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
     <div className="min-h-screen bg-[#faf9f5] px-4 py-10 sm:px-8">
       <div className="mx-auto max-w-[1080px]">
         <div className="flex items-center justify-between border-b border-[#dedcd1] pb-5">
-          <div className="flex items-center gap-2.5">
-            <span className="h-2.5 w-2.5 rounded-full bg-[#ff385c]" />
-            <span className="text-[15px] font-bold tracking-[-0.02em] text-[#141413]">
-              Atelier RFQ
-            </span>
-          </div>
+          <AtelierLogo tone="on-light" size={30} />
           <span className="text-[12px] text-[#5e5d59]">
             Interior Procurement & Rate Intelligence
           </span>
