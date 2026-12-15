@@ -329,7 +329,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
   const resetStrength = passwordStrength(newPassword);
 
   return (
-    <div className="min-h-screen bg-[#ffffff] px-4 py-10 sm:px-8">
+    <div className="min-h-screen bg-[#fdfbfa] px-4 py-10 sm:px-8">
       <div className="mx-auto max-w-[1080px]">
         <div className="flex items-center justify-between border-b border-[#e5e5e5] pb-5">
           <AtelierLogo tone="on-light" size={30} />

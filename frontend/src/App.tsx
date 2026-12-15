@@ -42,6 +42,7 @@ import type {
 } from './types';
 import { AuthGate } from './components/AuthGate';
 import { AtelierLogo } from './components/AtelierLogo';
+import { HeaderDropdown } from './components/HeaderDropdown';
 import { WorkflowOverview } from './components/WorkflowOverview';
 import { AdminWorkspace } from './components/AdminWorkspace';
 import { BoqStudio } from './components/BoqStudio';
@@ -461,57 +462,54 @@ export function App() {
     null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-white text-[#1d1d1f]">
-      {/* Unified Clean Gallery-White Header */}
-      <header className="frosted-subnav sticky top-0 z-30 border-b border-[#ebebeb]">
-        {/* Row 1: Brand, Org/Project & User Session */}
+    <div className="flex min-h-screen flex-col bg-[#fdfbfa] text-[#1d1d1f]">
+      {/* Unified Clean Coral-White Gallery Header */}
+      <header className="frosted-subnav sticky top-0 z-30 border-b border-[#ede6e3]">
+        {/* Row 1: Brand, Org/Project Switcher & User Session */}
         <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-8">
-          <div className="flex min-w-0 items-center gap-3">
+          <div className="flex min-w-0 items-center gap-2.5">
             <AtelierLogo tone="on-light" size={24} />
 
             {session.mode === 'super_admin' && organizations.length > 0 && activeOrg ? (
-              <div className="flex items-center gap-1.5 pl-1">
-                <span className="text-[#d2d2d7]">/</span>
-                <Building className="h-3.5 w-3.5 text-[#6a6a6a]" />
-                <select
-                  aria-label="Subscriber Workspace"
+              <div className="flex items-center gap-1">
+                <span className="text-[#d6ccc8]">/</span>
+                <HeaderDropdown
+                  ariaLabel="Subscriber Workspace"
+                  icon={<Building className="h-3.5 w-3.5 text-[#6a6a6a]" />}
                   value={activeOrg.id}
-                  onChange={(e) => void handleSelectOrg(e.target.value)}
-                  className="bg-transparent text-[13px] font-medium text-[#1d1d1f] outline-none hover:text-[#0066cc] cursor-pointer"
-                >
-                  {organizations.map((o) => (
-                    <option key={o.id} value={o.id}>
-                      {o.name}
-                    </option>
-                  ))}
-                </select>
+                  options={organizations.map((o) => ({
+                    id: o.id,
+                    label: o.name,
+                    sub: o.portal_mode === 'multi_client' ? 'Multi-Client Agency' : 'Single-Client',
+                  }))}
+                  onChange={(id) => void handleSelectOrg(id)}
+                />
               </div>
             ) : (
               activeOrg && (
                 <div className="hidden items-center gap-2 text-[13px] text-[#6a6a6a] sm:flex">
-                  <span className="text-[#d2d2d7]">/</span>
+                  <span className="text-[#d6ccc8]">/</span>
                   <span className="truncate font-medium text-[#1d1d1f]">{activeOrg.name}</span>
                 </div>
               )
             )}
           </div>
 
-          <div className="flex items-center gap-4">
-            {projects.length > 0 && (
-              <div className="hidden items-center gap-1.5 md:flex">
-                <Building2 className="h-3.5 w-3.5 text-[#86868b]" />
-                <select
-                  aria-label="Active Project"
-                  value={activeBundle?.project.id ?? ''}
-                  onChange={(e) => void handleSelectProject(e.target.value)}
-                  className="max-w-[230px] cursor-pointer truncate bg-transparent text-[13px] font-medium text-[#1d1d1f] outline-none hover:text-[#0066cc]"
-                >
-                  {projects.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {p.name}
-                    </option>
-                  ))}
-                </select>
+          <div className="flex items-center gap-3">
+            {projects.length > 0 && activeBundle && (
+              <div className="hidden md:block">
+                <HeaderDropdown
+                  ariaLabel="Active Project"
+                  icon={<Building2 className="h-3.5 w-3.5 text-[#86868b]" />}
+                  value={activeBundle.project.id}
+                  options={projects.map((p) => ({
+                    id: p.id,
+                    label: p.name,
+                    sub: `${p.client} · ${p.status}`,
+                  }))}
+                  onChange={(id) => void handleSelectProject(id)}
+                  maxWidthClass="max-w-[220px]"
+                />
               </div>
             )}
 
@@ -525,7 +523,7 @@ export function App() {
               </button>
             )}
 
-            <div className="hidden h-4 w-px bg-[#e5e5e5] sm:block" />
+            <div className="hidden h-4 w-px bg-[#ede6e3] sm:block" />
 
             <div className="hidden items-center gap-2 text-[12.5px] text-[#1d1d1f] sm:inline-flex">
               <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1d1d1f] text-[10px] font-semibold text-white">
@@ -556,8 +554,8 @@ export function App() {
           </div>
         </div>
 
-        {/* Row 2: Borderless Clean Navigation */}
-        <div className="border-t border-[#f0f0f0]">
+        {/* Row 2: Clean Pill Navigation */}
+        <div className="border-t border-[#f3ece9]">
           <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-3 px-4 py-2 sm:px-8">
             <nav className="flex items-center gap-1 overflow-x-auto">
               {visibleNavItems.map((item) => {
@@ -574,14 +572,14 @@ export function App() {
                     className={`pressable relative flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium transition-colors ${
                       isActive
                         ? 'text-[#1d1d1f]'
-                        : 'text-[#6a6a6a] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]'
+                        : 'text-[#6a6a6a] hover:bg-[#f9f4f2] hover:text-[#1d1d1f]'
                     }`}
                   >
                     {isActive && (
                       <motion.span
                         layoutId="navPill"
                         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-                        className="absolute inset-0 rounded-full bg-[#f2f2f2]"
+                        className="absolute inset-0 rounded-full bg-[#f3ece9]"
                       />
                     )}
                     <Icon className="relative z-10 h-3.5 w-3.5" />

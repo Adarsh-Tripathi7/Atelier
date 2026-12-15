@@ -8,11 +8,12 @@
 
 @layer base {
   :root {
-    --canvas: #ffffff;
+    /* Luminous Coral White architectural palette */
+    --canvas: #fdfbfa;
     --canvas-pure: #ffffff;
-    --canvas-parchment: #f5f5f7;
-    --surface-card: #f7f7f7;
-    --surface-strong: #efefef;
+    --canvas-parchment: #f9f4f2;
+    --surface-card: #f9f4f2;
+    --surface-strong: #f3ece9;
     --surface-dark: #141413;
     --surface-charcoal: #222222;
     --surface-tile: #272729;
@@ -23,8 +24,8 @@
     --ink-subtle: #86868b;
     --ink-faint: #aeaeb2;
 
-    --hairline: #e5e5e5;
-    --hairline-strong: #d2d2d7;
+    --hairline: #ede6e3;
+    --hairline-strong: #ddd4d0;
     --hairline-dark: #3d3d3a;
 
     --accent-rausch: #ff385c;
@@ -38,7 +39,7 @@
 
   html {
     font-family: var(--font-sans);
-    background-color: #ffffff;
+    background-color: #fdfbfa;
     color: var(--ink);
     scroll-behavior: smooth;
     -webkit-font-smoothing: antialiased;
@@ -47,7 +48,7 @@
 
   body {
     margin: 0;
-    background-color: #ffffff;
+    background-color: #fdfbfa;
     color: var(--ink);
     font-family: var(--font-sans);
     font-size: 15.5px;
@@ -98,9 +99,9 @@
   transform: scale(0.96);
 }
 
-/* Frosted sticky header inspired by Apple */
+/* Frosted sticky header in luminous coral white */
 .frosted-subnav {
-  background-color: rgba(255, 255, 255, 0.88);
+  background-color: rgba(253, 251, 250, 0.88);
   backdrop-filter: saturate(180%) blur(20px);
   -webkit-backdrop-filter: saturate(180%) blur(20px);
 }
@@ -108,9 +109,9 @@
 /* Single tier subtle floating shadow from Airbnb/Apple spec */
 .surface-float {
   box-shadow:
-    rgba(0, 0, 0, 0.03) 0 0 0 1px,
-    rgba(0, 0, 0, 0.05) 0 4px 12px 0,
-    rgba(0, 0, 0, 0.08) 0 12px 28px 0;
+    rgba(20, 20, 19, 0.04) 0 0 0 1px,
+    rgba(20, 20, 19, 0.05) 0 4px 12px 0,
+    rgba(20, 20, 19, 0.08) 0 12px 28px 0;
 }
 
 ::-webkit-scrollbar {
@@ -118,12 +119,12 @@
   height: 7px;
 }
 ::-webkit-scrollbar-track {
-  background: #ffffff;
+  background: #fdfbfa;
 }
 ::-webkit-scrollbar-thumb {
-  background: #e5e5e5;
+  background: #e5dcd8;
   border-radius: 9999px;
 }
 ::-webkit-scrollbar-thumb:hover {
-  background: #c7c7cc;
+  background: #cbbdb7;
 }

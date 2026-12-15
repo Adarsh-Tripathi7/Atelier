@@ -234,7 +234,7 @@ export function WorkflowOverview({
           </div>
         </div>
 
-        <div className="divide-y divide-[#ebebeb] border-t border-b border-[#ebebeb] bg-white">
+        <div className="divide-y divide-[#ede6e3] border-t border-b border-[#ede6e3]">
           {lanes.map((lane, laneIdx) => (
             <motion.div
               key={lane.lane}
