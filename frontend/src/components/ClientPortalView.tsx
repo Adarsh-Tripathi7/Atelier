@@ -34,7 +34,7 @@ export function ClientPortalView({
 
   if (!bundle) {
     return (
-      <div className="rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-10 text-center text-[#5e5d59]">
+      <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-10 text-center text-[#5e5d59]">
         No client project selected for this portal.
       </div>
     );
@@ -75,10 +75,10 @@ export function ClientPortalView({
   return (
     <div className="space-y-10 pb-16">
       {/* Dedicated Single-Client Banner */}
-      <div className="rounded-2xl border border-[#dedcd1] bg-white p-6 md:p-8 surface-float">
-        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#dedcd1] pb-5">
+      <div className="rounded-2xl border border-[#e5e5e5] bg-white p-6 md:p-8 surface-float">
+        <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#e5e5e5] pb-5">
           <div>
-            <div className="inline-flex items-center gap-2 rounded-full bg-[#f5f4ed] px-3 py-1 text-[12px] font-medium text-[#30302e]">
+            <div className="inline-flex items-center gap-2 rounded-full bg-[#f7f7f7] px-3 py-1 text-[12px] font-medium text-[#30302e]">
               <Lock className="h-3.5 w-3.5 text-[#1b6b46]" />
               Dedicated Single-Client Portal · Provided by {org.name}
             </div>
@@ -115,19 +115,19 @@ export function ClientPortalView({
 
         {/* Summary Metrics */}
         <div className="mt-5 grid grid-cols-2 gap-4 sm:grid-cols-4">
-          <div className="rounded-xl bg-[#faf9f5] p-4">
+          <div className="rounded-xl bg-[#ffffff] p-4">
             <div className="text-[12px] text-[#5e5d59]">Trade Packages</div>
             <div className="tabular-nums mt-1 text-[22px] font-semibold text-[#141413]">{packages.length}</div>
           </div>
-          <div className="rounded-xl bg-[#faf9f5] p-4">
+          <div className="rounded-xl bg-[#ffffff] p-4">
             <div className="text-[12px] text-[#5e5d59]">BOQ Line Items</div>
             <div className="tabular-nums mt-1 text-[22px] font-semibold text-[#141413]">{boq_items.length}</div>
           </div>
-          <div className="rounded-xl bg-[#faf9f5] p-4">
+          <div className="rounded-xl bg-[#ffffff] p-4">
             <div className="text-[12px] text-[#5e5d59]">Active RFQs</div>
             <div className="tabular-nums mt-1 text-[22px] font-semibold text-[#141413]">{rfqs.length}</div>
           </div>
-          <div className="rounded-xl bg-[#faf9f5] p-4">
+          <div className="rounded-xl bg-[#ffffff] p-4">
             <div className="text-[12px] text-[#5e5d59]">Finalized Awards</div>
             <div className="tabular-nums mt-1 text-[22px] font-semibold text-[#1b6b46]">{selections.length}</div>
           </div>
@@ -145,8 +145,8 @@ export function ClientPortalView({
             ? latest.reduce((b, q) => (q.total_amount < b.total_amount ? q : b), latest[0])
             : null;
           return (
-            <div key={r.id} className="rounded-2xl border border-[#dedcd1] bg-white p-6">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#dedcd1] pb-4">
+            <div key={r.id} className="rounded-2xl border border-[#e5e5e5] bg-white p-6">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e5e5] pb-4">
                 <div>
                   <span className="font-mono-index text-[12px] font-medium text-[#5e5d59]">{r.rfq_code}</span>
                   <h3 className="text-[17px] font-semibold text-[#141413]">{r.title}</h3>
@@ -162,7 +162,7 @@ export function ClientPortalView({
                       <div
                         key={q.id}
                         className={`rounded-xl border p-4 ${
-                          isBest ? 'border-[#1b6b46] bg-[#eef7f2]/50' : 'border-[#dedcd1] bg-[#faf9f5]'
+                          isBest ? 'border-[#1b6b46] bg-[#eef7f2]/50' : 'border-[#e5e5e5] bg-[#ffffff]'
                         }`}
                       >
                         <div className="flex items-center justify-between">
@@ -179,7 +179,7 @@ export function ClientPortalView({
                           {formatCurrency(q.total_amount)}
                         </div>
                         {showRates && (
-                          <div className="mt-3 space-y-1 border-t border-[#dedcd1] pt-2 text-[12px] text-[#5e5d59]">
+                          <div className="mt-3 space-y-1 border-t border-[#e5e5e5] pt-2 text-[12px] text-[#5e5d59]">
                             {q.items.slice(0, 3).map((qi) => {
                               const item = boq_items.find((b) => b.id === qi.boq_item_id);
                               return (
@@ -207,7 +207,7 @@ export function ClientPortalView({
 
       {/* Client Sign-off & Final Approval */}
       {allowApproval && portal && (
-        <section className="rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-6 md:p-8">
+        <section className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6 md:p-8">
           <div className="flex flex-wrap items-start justify-between gap-4">
             <div>
               <div className="flex items-center gap-2 text-[17px] font-semibold text-[#141413]">
@@ -232,7 +232,7 @@ export function ClientPortalView({
                 value={note}
                 onChange={(e) => setNote(e.target.value)}
                 placeholder="Optional client approval remarks..."
-                className="h-11 flex-1 min-w-[240px] rounded-xl border border-[#dedcd1] bg-white px-4 text-[14px] outline-none focus:border-[#141413]"
+                className="h-11 flex-1 min-w-[240px] rounded-xl border border-[#e5e5e5] bg-white px-4 text-[14px] outline-none focus:border-[#141413]"
               />
               <button
                 type="button"

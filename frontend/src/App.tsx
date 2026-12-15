@@ -322,14 +322,14 @@ export function App() {
   if (portalSlug) {
     if (isolatedLoading) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#faf9f5] text-[#5e5d59]">
+        <div className="flex min-h-screen items-center justify-center bg-[#ffffff] text-[#5e5d59]">
           Loading dedicated Client Portal...
         </div>
       );
     }
     if (isolatedError || !isolatedClient) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#faf9f5] p-6">
+        <div className="flex min-h-screen items-center justify-center bg-[#ffffff] p-6">
           <div className="max-w-md rounded-2xl border border-[#c13515]/30 bg-white p-8 text-center surface-float">
             <Lock className="mx-auto h-8 w-8 text-[#c13515]" />
             <h1 className="mt-4 text-[22px] font-semibold text-[#141413]">
@@ -343,8 +343,8 @@ export function App() {
       );
     }
     return (
-      <div className="min-h-screen bg-[#faf9f5] text-[#141413]">
-        <header className="frosted-subnav sticky top-0 z-30 border-b border-[#dedcd1]">
+      <div className="min-h-screen bg-[#ffffff] text-[#141413]">
+        <header className="frosted-subnav sticky top-0 z-30 border-b border-[#e5e5e5]">
           <div className="mx-auto flex h-16 max-w-[1160px] items-center justify-between px-4 sm:px-8">
             <div className="flex items-center gap-3">
               <AtelierLogo tone="on-light" size={24} showWordmark={false} />
@@ -352,7 +352,7 @@ export function App() {
               <span className="text-[#c2c0b6]">/</span>
               <span className="text-[13px] text-[#5e5d59]">Client Portal</span>
             </div>
-            <span className="rounded-full border border-[#dedcd1] bg-white px-3.5 py-1 text-[12px] font-medium text-[#30302e]">
+            <span className="rounded-full border border-[#e5e5e5] bg-white px-3.5 py-1 text-[12px] font-medium text-[#30302e]">
               {isolatedClient.portal.client_name}
             </span>
           </div>
@@ -374,14 +374,14 @@ export function App() {
   if (vendorToken) {
     if (isolatedLoading) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#faf9f5] text-[#5e5d59]">
+        <div className="flex min-h-screen items-center justify-center bg-[#ffffff] text-[#5e5d59]">
           Verifying Vendor RFQ Invite...
         </div>
       );
     }
     if (isolatedError || !isolatedVendor) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#faf9f5] p-6">
+        <div className="flex min-h-screen items-center justify-center bg-[#ffffff] p-6">
           <div className="max-w-md rounded-2xl border border-[#c13515]/30 bg-white p-8 text-center surface-float">
             <Lock className="mx-auto h-8 w-8 text-[#c13515]" />
             <h1 className="mt-4 text-[22px] font-semibold text-[#141413]">
@@ -395,8 +395,8 @@ export function App() {
       );
     }
     return (
-      <div className="min-h-screen bg-[#faf9f5] text-[#141413]">
-        <header className="frosted-subnav sticky top-0 z-30 border-b border-[#dedcd1]">
+      <div className="min-h-screen bg-[#ffffff] text-[#141413]">
+        <header className="frosted-subnav sticky top-0 z-30 border-b border-[#e5e5e5]">
           <div className="mx-auto flex h-16 max-w-[1160px] items-center justify-between px-4 sm:px-8">
             <div className="flex items-center gap-3">
               <AtelierLogo tone="on-light" size={24} showWordmark={false} />
@@ -404,7 +404,7 @@ export function App() {
               <span className="text-[#c2c0b6]">/</span>
               <span className="text-[13px] text-[#5e5d59]">Vendor Quote Portal</span>
             </div>
-            <span className="font-mono-index rounded-full border border-[#dedcd1] bg-white px-3.5 py-1 text-[12px] font-medium text-[#141413]">
+            <span className="font-mono-index rounded-full border border-[#e5e5e5] bg-white px-3.5 py-1 text-[12px] font-medium text-[#141413]">
               {isolatedVendor.rfq_code}
             </span>
           </div>
@@ -461,23 +461,23 @@ export function App() {
     null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#faf9f5] text-[#141413]">
-      {/* Unified Editorial Header (Anthropic + Airbnb inspired) */}
-      <header className="frosted-subnav sticky top-0 z-30 border-b border-[#dedcd1]">
-        {/* Row 1: Brand, Org/Project Pill & User Session */}
+    <div className="flex min-h-screen flex-col bg-white text-[#1d1d1f]">
+      {/* Unified Clean Gallery-White Header */}
+      <header className="frosted-subnav sticky top-0 z-30 border-b border-[#ebebeb]">
+        {/* Row 1: Brand, Org/Project & User Session */}
         <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-3">
             <AtelierLogo tone="on-light" size={24} />
 
             {session.mode === 'super_admin' && organizations.length > 0 && activeOrg ? (
               <div className="flex items-center gap-1.5 pl-1">
-                <span className="text-[#c2c0b6]">/</span>
-                <Building className="h-3.5 w-3.5 text-[#5e5d59]" />
+                <span className="text-[#d2d2d7]">/</span>
+                <Building className="h-3.5 w-3.5 text-[#6a6a6a]" />
                 <select
                   aria-label="Subscriber Workspace"
                   value={activeOrg.id}
                   onChange={(e) => void handleSelectOrg(e.target.value)}
-                  className="h-8 rounded-full border border-[#dedcd1] bg-white px-3 text-[12.5px] font-medium text-[#141413] outline-none hover:border-[#c2c0b6]"
+                  className="bg-transparent text-[13px] font-medium text-[#1d1d1f] outline-none hover:text-[#0066cc] cursor-pointer"
                 >
                   {organizations.map((o) => (
                     <option key={o.id} value={o.id}>
@@ -488,23 +488,23 @@ export function App() {
               </div>
             ) : (
               activeOrg && (
-                <div className="hidden items-center gap-2 text-[13px] text-[#5e5d59] sm:flex">
-                  <span className="text-[#c2c0b6]">/</span>
-                  <span className="truncate font-medium text-[#30302e]">{activeOrg.name}</span>
+                <div className="hidden items-center gap-2 text-[13px] text-[#6a6a6a] sm:flex">
+                  <span className="text-[#d2d2d7]">/</span>
+                  <span className="truncate font-medium text-[#1d1d1f]">{activeOrg.name}</span>
                 </div>
               )
             )}
           </div>
 
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-4">
             {projects.length > 0 && (
-              <div className="hidden items-center gap-1.5 rounded-full border border-[#dedcd1] bg-white px-3 py-1 md:flex">
-                <Building2 className="h-3.5 w-3.5 text-[#87867f]" />
+              <div className="hidden items-center gap-1.5 md:flex">
+                <Building2 className="h-3.5 w-3.5 text-[#86868b]" />
                 <select
                   aria-label="Active Project"
                   value={activeBundle?.project.id ?? ''}
                   onChange={(e) => void handleSelectProject(e.target.value)}
-                  className="max-w-[230px] truncate bg-transparent text-[12.5px] font-medium text-[#141413] outline-none"
+                  className="max-w-[230px] cursor-pointer truncate bg-transparent text-[13px] font-medium text-[#1d1d1f] outline-none hover:text-[#0066cc]"
                 >
                   {projects.map((p) => (
                     <option key={p.id} value={p.id}>
@@ -525,8 +525,10 @@ export function App() {
               </button>
             )}
 
-            <div className="hidden items-center gap-2 rounded-full border border-[#dedcd1] bg-[#f5f4ed] px-3 py-1 text-[12px] text-[#30302e] sm:inline-flex">
-              <span className="flex h-5 w-5 items-center justify-center rounded-full bg-[#141413] text-[10px] font-semibold text-[#faf9f5]">
+            <div className="hidden h-4 w-px bg-[#e5e5e5] sm:block" />
+
+            <div className="hidden items-center gap-2 text-[12.5px] text-[#1d1d1f] sm:inline-flex">
+              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1d1d1f] text-[10px] font-semibold text-white">
                 {session.user.avatar_initials}
               </span>
               <span className="font-medium">{session.user.name}</span>
@@ -536,9 +538,9 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setData(resetBrowserDemo())}
-                className="pressable hidden h-8 rounded-full border border-[#dedcd1] bg-white px-3 text-[12px] font-medium text-[#5e5d59] hover:text-[#141413] lg:inline-block"
+                className="hidden text-[12px] font-medium text-[#6a6a6a] hover:text-[#1d1d1f] lg:inline-block"
               >
-                Reset demo
+                Reset
               </button>
             )}
 
@@ -546,7 +548,7 @@ export function App() {
               type="button"
               onClick={handleSignOut}
               title="Sign out"
-              className="pressable inline-flex h-8 items-center gap-1.5 rounded-full border border-[#dedcd1] bg-white px-3 text-[12px] font-medium text-[#5e5d59] hover:border-[#141413] hover:text-[#141413]"
+              className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[#6a6a6a] transition-colors hover:text-[#1d1d1f]"
             >
               <LogOut className="h-3.5 w-3.5" />
               <span className="hidden sm:inline">Sign out</span>
@@ -554,8 +556,8 @@ export function App() {
           </div>
         </div>
 
-        {/* Row 2: Clean Oat Pill Navigation */}
-        <div className="border-t border-[#dedcd1]/60">
+        {/* Row 2: Borderless Clean Navigation */}
+        <div className="border-t border-[#f0f0f0]">
           <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-3 px-4 py-2 sm:px-8">
             <nav className="flex items-center gap-1 overflow-x-auto">
               {visibleNavItems.map((item) => {
@@ -569,17 +571,17 @@ export function App() {
                   <button
                     key={item.id}
                     onClick={() => setActiveTab(item.id)}
-                    className={`pressable relative flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3 text-[12.5px] font-medium transition-colors ${
+                    className={`pressable relative flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium transition-colors ${
                       isActive
-                        ? 'text-[#141413]'
-                        : 'text-[#5e5d59] hover:bg-[#f5f4ed] hover:text-[#141413]'
+                        ? 'text-[#1d1d1f]'
+                        : 'text-[#6a6a6a] hover:bg-[#f5f5f7] hover:text-[#1d1d1f]'
                     }`}
                   >
                     {isActive && (
                       <motion.span
                         layoutId="navPill"
                         transition={{ type: 'spring', stiffness: 450, damping: 36 }}
-                        className="absolute inset-0 rounded-full border border-[#c2c0b6] bg-[#e8e6dc]"
+                        className="absolute inset-0 rounded-full bg-[#f2f2f2]"
                       />
                     )}
                     <Icon className="relative z-10 h-3.5 w-3.5" />
@@ -595,7 +597,7 @@ export function App() {
             </nav>
 
             {activeOrg && activePlan && (
-              <div className="hidden shrink-0 items-center gap-1.5 text-[12px] font-medium text-[#5e5d59] lg:inline-flex">
+              <div className="hidden shrink-0 items-center gap-1.5 text-[12px] font-medium text-[#6a6a6a] lg:inline-flex">
                 <span className="h-1.5 w-1.5 rounded-full bg-[#1b6b46]" />
                 {activePlan.name}
               </div>
@@ -608,8 +610,8 @@ export function App() {
       <main className="mx-auto w-full max-w-[1280px] flex-1 px-4 pt-8 sm:px-8">
         {loading || !data ? (
           <div className="space-y-6 py-12">
-            <div className="h-10 w-2/3 animate-pulse rounded-xl bg-[#e8e6dc]" />
-            <div className="h-48 w-full animate-pulse rounded-2xl bg-[#f5f4ed]" />
+            <div className="h-10 w-2/3 animate-pulse rounded-xl bg-[#f0f0f0]" />
+            <div className="h-48 w-full animate-pulse rounded-2xl bg-[#f7f7f7]" />
           </div>
         ) : error ? (
           <div className="rounded-2xl border border-[#c13515]/30 bg-[#fef2f2] p-8">
@@ -714,9 +716,9 @@ export function App() {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <form
             onSubmit={handleSignupSubmit}
-            className="w-full max-w-lg rounded-2xl border border-[#dedcd1] bg-[#faf9f5] p-6 md:p-8 surface-float"
+            className="w-full max-w-lg rounded-2xl border border-[#e5e5e5] bg-[#ffffff] p-6 md:p-8 surface-float"
           >
-            <div className="flex items-start justify-between border-b border-[#dedcd1] pb-4">
+            <div className="flex items-start justify-between border-b border-[#e5e5e5] pb-4">
               <div>
                 <h2 className="text-[22px] font-semibold text-[#141413]">
                   Provision Subscriber Workspace
@@ -728,7 +730,7 @@ export function App() {
               <button
                 type="button"
                 onClick={() => setShowSignup(false)}
-                className="rounded-full p-1.5 text-[#5e5d59] hover:bg-[#e8e6dc]"
+                className="rounded-full p-1.5 text-[#5e5d59] hover:bg-[#f0f0f0]"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -742,7 +744,7 @@ export function App() {
                   value={orgName}
                   onChange={(e) => setOrgName(e.target.value)}
                   placeholder="e.g., Studio Vastu & Timber"
-                  className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[14px] outline-none focus:border-[#141413]"
+                  className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-[#141413]"
                 />
               </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -753,7 +755,7 @@ export function App() {
                     value={adminName}
                     onChange={(e) => setAdminName(e.target.value)}
                     placeholder="Ashish Tripathi"
-                    className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[14px] outline-none focus:border-[#141413]"
+                    className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-[#141413]"
                   />
                 </div>
                 <div>
@@ -764,7 +766,7 @@ export function App() {
                     value={signupEmail}
                     onChange={(e) => setSignupEmail(e.target.value)}
                     placeholder="ashish@studio.in"
-                    className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[14px] outline-none focus:border-[#141413]"
+                    className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-[#141413]"
                   />
                 </div>
               </div>
@@ -777,7 +779,7 @@ export function App() {
                       setSignupPlan(e.target.value);
                       if (e.target.value === 'single_starter') setSignupMode('single_client');
                     }}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[13px] outline-none"
+                    className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[13px] outline-none"
                   >
                     <option value="single_starter">Single-Client Starter (₹2,999/mo)</option>
                     <option value="multi_studio">Multi-Client Studio (₹8,999/mo)</option>
@@ -790,7 +792,7 @@ export function App() {
                     value={signupMode}
                     disabled={signupPlan === 'single_starter'}
                     onChange={(e) => setSignupMode(e.target.value as PortalMode)}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[13px] outline-none disabled:opacity-60"
+                    className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[13px] outline-none disabled:opacity-60"
                   >
                     <option value="multi_client">Multi-Client Agency</option>
                     <option value="single_client">Single-Client Portal</option>
@@ -804,7 +806,7 @@ export function App() {
                   required
                   value={signupPassword}
                   onChange={(e) => setSignupPassword(e.target.value)}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[14px] outline-none"
+                  className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none"
                 />
               </div>
 
@@ -821,7 +823,7 @@ export function App() {
       )}
 
       {/* Anthropic Near-Black Editorial Footer */}
-      <footer className="mt-auto bg-[#141413] text-[#faf9f5]">
+      <footer className="mt-auto bg-[#141413] text-[#ffffff]">
         <div className="mx-auto max-w-[1280px] px-4 py-10 sm:px-8">
           <div className="flex flex-wrap items-center justify-between gap-4 text-[12px] text-[#87867f]">
             <span>Atelier RFQ · Role-Isolated Multi-Tenant & Single-Client SaaS</span>

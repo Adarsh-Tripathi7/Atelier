@@ -107,7 +107,7 @@ export function BillingPortalsView({
   return (
     <div className="space-y-12 pb-16">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#dedcd1] pb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e5e5e5] pb-5">
         <div>
           <div className="text-[13px] font-medium text-[#5e5d59]">
             Subscription, Multi-Tenant Billing & Portals
@@ -130,7 +130,7 @@ export function BillingPortalsView({
           <button
             type="button"
             onClick={onOpenSignup}
-            className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#dedcd1] bg-[#f5f4ed] px-4 py-2 text-[13px] font-medium text-[#141413] hover:bg-[#e8e6dc]"
+            className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-4 py-2 text-[13px] font-medium text-[#141413] hover:bg-[#f0f0f0]"
           >
             <Plus className="h-3.5 w-3.5" />
             New Subscriber Workspace
@@ -140,8 +140,8 @@ export function BillingPortalsView({
 
       {/* Active Workspace Status & Mode Toggle */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        <div className="rounded-2xl border border-[#dedcd1] bg-white p-6 lg:col-span-7">
-          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#dedcd1] pb-4">
+        <div className="rounded-2xl border border-[#e5e5e5] bg-white p-6 lg:col-span-7">
+          <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#e5e5e5] pb-4">
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eef7f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#1b6b46] capitalize">
                 <CreditCard className="h-3 w-3" />
@@ -156,7 +156,7 @@ export function BillingPortalsView({
               </p>
             </div>
 
-            <div className="inline-flex rounded-full border border-[#dedcd1] bg-[#f5f4ed] p-1">
+            <div className="inline-flex rounded-full border border-[#e5e5e5] bg-[#f7f7f7] p-1">
               <button
                 type="button"
                 disabled={!activePlan.limits.multi_client_portal}
@@ -206,7 +206,7 @@ export function BillingPortalsView({
             ].map((m) => {
               const pct = Math.min(100, Math.round((m.used / Math.max(m.max, 1)) * 100));
               return (
-                <div key={m.label} className="rounded-xl border border-[#dedcd1] bg-[#faf9f5] p-4">
+                <div key={m.label} className="rounded-xl border border-[#e5e5e5] bg-[#ffffff] p-4">
                   <div className="text-[12px] text-[#5e5d59]">{m.label}</div>
                   <div className="tabular-nums mt-1 text-[20px] font-semibold text-[#141413]">
                     {m.used}{' '}
@@ -214,7 +214,7 @@ export function BillingPortalsView({
                       / {m.max >= 900 ? '∞' : m.max}
                     </span>
                   </div>
-                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#e8e6dc]">
+                  <div className="mt-2 h-1.5 w-full overflow-hidden rounded-full bg-[#f0f0f0]">
                     <div
                       className="h-full rounded-full bg-[#141413]"
                       style={{ width: `${pct}%` }}
@@ -227,7 +227,7 @@ export function BillingPortalsView({
         </div>
 
         {/* White-label Custom Domain */}
-        <div className="rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-6 lg:col-span-5">
+        <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6 lg:col-span-5">
           <div className="flex items-center gap-2 text-[16px] font-semibold text-[#141413]">
             <Globe className="h-4 w-4 text-[#0066cc]" />
             Portal Branding & Domain
@@ -243,7 +243,7 @@ export function BillingPortalsView({
                 value={customDomain}
                 onChange={(e) => setCustomDomain(e.target.value)}
                 placeholder="portal.yourstudio.com"
-                className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[13px] outline-none focus:border-[#141413]"
+                className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[13px] outline-none focus:border-[#141413]"
               />
             </div>
             <div className="flex items-center justify-between pt-2">
@@ -271,7 +271,7 @@ export function BillingPortalsView({
               Switch plans anytime—quotas and portal capabilities update instantaneously.
             </p>
           </div>
-          <div className="inline-flex rounded-full border border-[#dedcd1] bg-[#f5f4ed] p-1">
+          <div className="inline-flex rounded-full border border-[#e5e5e5] bg-[#f7f7f7] p-1">
             {(['INR', 'USD'] as const).map((c) => (
               <button
                 key={c}
@@ -295,7 +295,7 @@ export function BillingPortalsView({
                 className={`flex flex-col justify-between rounded-2xl border p-6 transition-all ${
                   isCurrent
                     ? 'border-[#141413] bg-white surface-float'
-                    : 'border-[#dedcd1] bg-[#f5f4ed]'
+                    : 'border-[#e5e5e5] bg-[#f7f7f7]'
                 }`}
               >
                 <div>
@@ -315,7 +315,7 @@ export function BillingPortalsView({
                   </div>
                   <p className="mt-2 text-[13px] text-[#5e5d59]">{p.tagline}</p>
 
-                  <ul className="mt-5 space-y-2 border-t border-[#dedcd1] pt-4 text-[13px] text-[#30302e]">
+                  <ul className="mt-5 space-y-2 border-t border-[#e5e5e5] pt-4 text-[13px] text-[#30302e]">
                     {p.features.map((f) => (
                       <li key={f} className="flex items-start gap-2">
                         <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[#1b6b46]" />
@@ -331,7 +331,7 @@ export function BillingPortalsView({
                   onClick={() => void handlePlanOrModeChange(p.id, p.portal_mode)}
                   className={`pressable mt-6 h-10 w-full rounded-full text-[13px] font-medium ${
                     isCurrent
-                      ? 'border border-[#dedcd1] bg-[#faf9f5] text-[#5e5d59]'
+                      ? 'border border-[#e5e5e5] bg-[#ffffff] text-[#5e5d59]'
                       : 'bg-[#141413] text-white hover:bg-[#30302e]'
                   }`}
                 >
@@ -348,7 +348,7 @@ export function BillingPortalsView({
       </section>
 
       {/* Dedicated Single-Client Portal Links Builder */}
-      <section className="grid grid-cols-1 gap-8 border-t border-[#dedcd1] pt-10 lg:grid-cols-12">
+      <section className="grid grid-cols-1 gap-8 border-t border-[#e5e5e5] pt-10 lg:grid-cols-12">
         <div className="space-y-4 lg:col-span-7">
           <div>
             <h2 className="text-[21px] font-semibold text-[#141413]">
@@ -363,7 +363,7 @@ export function BillingPortalsView({
             {clientPortals.map((cp) => (
               <div
                 key={cp.id}
-                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#dedcd1] bg-white p-5"
+                className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#e5e5e5] bg-white p-5"
               >
                 <div>
                   <div className="flex items-center gap-2">
@@ -373,7 +373,7 @@ export function BillingPortalsView({
                         <UserCheck className="h-3 w-3" /> Approved
                       </span>
                     ) : (
-                      <span className="rounded-full bg-[#f5f4ed] px-2.5 py-0.5 text-[11px] text-[#5e5d59]">
+                      <span className="rounded-full bg-[#f7f7f7] px-2.5 py-0.5 text-[11px] text-[#5e5d59]">
                         Pending review
                       </span>
                     )}
@@ -397,7 +397,7 @@ export function BillingPortalsView({
                       void navigator.clipboard?.writeText(url);
                       notify(`Copied Single-Client Portal link for ${cp.client_name}`);
                     }}
-                    className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#dedcd1] bg-[#faf9f5] px-3 py-1.5 text-[12px] font-medium text-[#141413]"
+                    className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-[#ffffff] px-3 py-1.5 text-[12px] font-medium text-[#141413]"
                   >
                     <Copy className="h-3.5 w-3.5" />
                     Copy Link
@@ -424,7 +424,7 @@ export function BillingPortalsView({
         {/* Create Client Portal Form */}
         <form
           onSubmit={handleCreatePortal}
-          className="h-fit rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-6 lg:col-span-5"
+          className="h-fit rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6 lg:col-span-5"
         >
           <div className="flex items-center gap-2 text-[16px] font-semibold text-[#141413]">
             <ShieldCheck className="h-4 w-4 text-[#1b6b46]" />
@@ -444,7 +444,7 @@ export function BillingPortalsView({
                   const found = projects.find((p) => p.id === e.target.value);
                   if (found) setClientName(found.client);
                 }}
-                className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[13px] outline-none"
+                className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[13px] outline-none"
               >
                 {projects.map((p) => (
                   <option key={p.id} value={p.id}>{p.name}</option>
@@ -457,7 +457,7 @@ export function BillingPortalsView({
                 required
                 value={clientName}
                 onChange={(e) => setClientName(e.target.value)}
-                className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[13px] outline-none"
+                className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[13px] outline-none"
               />
             </div>
             <div className="space-y-2 pt-1 text-[13px] text-[#30302e]">
@@ -487,12 +487,12 @@ export function BillingPortalsView({
       </section>
 
       {/* Audit Log */}
-      <section className="border-t border-[#dedcd1] pt-8">
+      <section className="border-t border-[#e5e5e5] pt-8">
         <div className="mb-4 flex items-center gap-2 text-[15px] font-semibold text-[#141413]">
           <Activity className="h-4 w-4 text-[#5e5d59]" />
           Workspace Audit Trail
         </div>
-        <div className="divide-y divide-[#dedcd1] rounded-2xl border border-[#dedcd1] bg-white">
+        <div className="divide-y divide-[#e5e5e5] rounded-2xl border border-[#e5e5e5] bg-white">
           {auditLogs.slice(0, 6).map((a) => (
             <div key={a.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3 text-[13px]">
               <div>

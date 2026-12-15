@@ -271,7 +271,7 @@ export function BoqStudio({
 
   if (!project) {
     return (
-      <div className="rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-10 text-center text-[#5e5d59]">
+      <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-10 text-center text-[#5e5d59]">
         Create or select a project in the Admin workspace first.
       </div>
     );
@@ -280,7 +280,7 @@ export function BoqStudio({
   return (
     <div className="space-y-10 pb-16">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#dedcd1] pb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e5e5e5] pb-5">
         <div>
           <div className="text-[13px] font-medium text-[#5e5d59]">
             BOQ input & techno-commercial validation
@@ -294,7 +294,7 @@ export function BoqStudio({
         </div>
 
         {/* Route Switcher Pills with Framer Motion shared layout */}
-        <div className="inline-flex flex-wrap gap-1 rounded-full border border-[#dedcd1] bg-[#f5f4ed] p-1">
+        <div className="inline-flex flex-wrap gap-1 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] p-1">
           {[
             { id: 'copy_paste' as BoqRoute, label: 'Copy-paste a package', icon: ClipboardPaste },
             { id: 'excel' as BoqRoute, label: 'Upload Excel BOQ', icon: FileSpreadsheet },
@@ -307,7 +307,7 @@ export function BoqStudio({
                 key={tab.id}
                 onClick={() => onRouteChange(tab.id)}
                 className={`pressable relative flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors ${
-                  active ? 'text-[#faf9f5]' : 'text-[#5e5d59] hover:text-[#141413]'
+                  active ? 'text-[#ffffff]' : 'text-[#5e5d59] hover:text-[#141413]'
                 }`}
               >
                 {active && (
@@ -367,9 +367,9 @@ export function BoqStudio({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.2 }}
-            className="rounded-2xl border border-[#dedcd1] bg-white p-6 md:p-8"
+            className="rounded-2xl border border-[#e5e5e5] bg-white p-6 md:p-8"
           >
-            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#dedcd1] pb-5">
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#e5e5e5] pb-5">
               <div>
                 <span className="rounded-full bg-[#fef3c7] px-2.5 py-0.5 text-[11px] font-medium text-[#7c4606]">
                   Fast-track · Straight to Create RFQ
@@ -386,13 +386,13 @@ export function BoqStudio({
                 <input
                   value={cpPkgName}
                   onChange={(e) => setCpPkgName(e.target.value)}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] font-medium text-[#141413] outline-none focus:border-2 focus:border-[#141413]"
+                  className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] font-medium text-[#141413] outline-none focus:border-2 focus:border-[#141413]"
                 />
               </div>
             </div>
 
             {/* Optional Paste Area */}
-            <div className="mt-5 rounded-xl border border-[#dedcd1] bg-[#f5f4ed] p-4">
+            <div className="mt-5 rounded-xl border border-[#e5e5e5] bg-[#f7f7f7] p-4">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="text-[13px] font-medium text-[#30302e]">
                   Quick paste from spreadsheet / email (format: Description, Qty, Unit, Spec)
@@ -400,7 +400,7 @@ export function BoqStudio({
                 <button
                   type="button"
                   onClick={handleParseBulkPaste}
-                  className="pressable rounded-full border border-[#c2c0b6] bg-white px-3 py-1 text-[12px] font-medium text-[#141413] hover:bg-[#e8e6dc]"
+                  className="pressable rounded-full border border-[#c2c0b6] bg-white px-3 py-1 text-[12px] font-medium text-[#141413] hover:bg-[#f0f0f0]"
                 >
                   Parse pasted lines
                 </button>
@@ -410,7 +410,7 @@ export function BoqStudio({
                 value={cpBulkText}
                 onChange={(e) => setCpBulkText(e.target.value)}
                 placeholder="e.g. Custom Brass Wall Sconce, 12, Nos, Aged brushed brass 2700K"
-                className="mt-2 w-full rounded-lg border border-[#dedcd1] bg-white p-2.5 text-[13px] outline-none focus:border-[#141413]"
+                className="mt-2 w-full rounded-lg border border-[#e5e5e5] bg-white p-2.5 text-[13px] outline-none focus:border-[#141413]"
               />
             </div>
 
@@ -418,7 +418,7 @@ export function BoqStudio({
             <div className="mt-5 overflow-x-auto">
               <table className="w-full text-left text-[13px]">
                 <thead>
-                  <tr className="border-b border-[#dedcd1] text-[12px] font-medium text-[#5e5d59]">
+                  <tr className="border-b border-[#e5e5e5] text-[12px] font-medium text-[#5e5d59]">
                     <th className="py-2.5 pr-3">Item Description</th>
                     <th className="py-2.5 px-3">Specification</th>
                     <th className="py-2.5 px-3 w-24">Qty</th>
@@ -431,7 +431,7 @@ export function BoqStudio({
                   {cpRows.map((row, idx) => {
                     const hint = findBenchmark(row.description);
                     return (
-                      <tr key={idx} className="border-b border-[#dedcd1]/70">
+                      <tr key={idx} className="border-b border-[#e5e5e5]/70">
                         <td className="py-2.5 pr-3">
                           <input
                             value={row.description}
@@ -440,7 +440,7 @@ export function BoqStudio({
                               next[idx].description = e.target.value;
                               setCpRows(next);
                             }}
-                            className="h-9 w-full rounded-md border border-[#dedcd1] bg-[#faf9f5] px-2.5 text-[#141413] outline-none focus:border-[#141413]"
+                            className="h-9 w-full rounded-md border border-[#e5e5e5] bg-[#ffffff] px-2.5 text-[#141413] outline-none focus:border-[#141413]"
                           />
                         </td>
                         <td className="py-2.5 px-3">
@@ -451,7 +451,7 @@ export function BoqStudio({
                               next[idx].specification = e.target.value;
                               setCpRows(next);
                             }}
-                            className="h-9 w-full rounded-md border border-[#dedcd1] bg-[#faf9f5] px-2.5 text-[#5e5d59] outline-none focus:border-[#141413]"
+                            className="h-9 w-full rounded-md border border-[#e5e5e5] bg-[#ffffff] px-2.5 text-[#5e5d59] outline-none focus:border-[#141413]"
                           />
                         </td>
                         <td className="py-2.5 px-3">
@@ -463,7 +463,7 @@ export function BoqStudio({
                               next[idx].quantity = e.target.value;
                               setCpRows(next);
                             }}
-                            className="tabular-nums h-9 w-full rounded-md border border-[#dedcd1] bg-[#faf9f5] px-2.5 outline-none focus:border-[#141413]"
+                            className="tabular-nums h-9 w-full rounded-md border border-[#e5e5e5] bg-[#ffffff] px-2.5 outline-none focus:border-[#141413]"
                           />
                         </td>
                         <td className="py-2.5 px-3">
@@ -474,12 +474,12 @@ export function BoqStudio({
                               next[idx].unit = e.target.value;
                               setCpRows(next);
                             }}
-                            className="h-9 w-full rounded-md border border-[#dedcd1] bg-[#faf9f5] px-2.5 outline-none focus:border-[#141413]"
+                            className="h-9 w-full rounded-md border border-[#e5e5e5] bg-[#ffffff] px-2.5 outline-none focus:border-[#141413]"
                           />
                         </td>
                         <td className="py-2.5 px-3">
                           {hint ? (
-                            <span className="inline-flex items-center gap-1 rounded-full bg-[#f5f4ed] px-2.5 py-1 text-[11px] font-medium text-[#30302e]">
+                            <span className="inline-flex items-center gap-1 rounded-full bg-[#f7f7f7] px-2.5 py-1 text-[11px] font-medium text-[#30302e]">
                               <History className="h-3 w-3 text-[#0066cc]" />
                               {formatCurrency(hint.rate)}/{hint.unit} ({hint.rfq_code})
                             </span>
@@ -491,7 +491,7 @@ export function BoqStudio({
                           <button
                             type="button"
                             onClick={() => setCpRows(cpRows.filter((_, i) => i !== idx))}
-                            className="rounded p-1.5 text-[#87867f] hover:bg-[#f5f4ed] hover:text-[#c13515]"
+                            className="rounded p-1.5 text-[#87867f] hover:bg-[#f7f7f7] hover:text-[#c13515]"
                           >
                             <Trash2 className="h-4 w-4" />
                           </button>
@@ -512,7 +512,7 @@ export function BoqStudio({
                     { item_code: `CP-${cpRows.length + 1}`, description: '', specification: '', quantity: '1', unit: 'Nos' },
                   ])
                 }
-                className="pressable inline-flex items-center gap-1.5 rounded-lg border border-[#dedcd1] bg-[#f5f4ed] px-3.5 py-2 text-[13px] font-medium text-[#141413] hover:bg-[#e8e6dc]"
+                className="pressable inline-flex items-center gap-1.5 rounded-lg border border-[#e5e5e5] bg-[#f7f7f7] px-3.5 py-2 text-[13px] font-medium text-[#141413] hover:bg-[#f0f0f0]"
               >
                 <Plus className="h-3.5 w-3.5" /> Add line
               </button>
@@ -539,7 +539,7 @@ export function BoqStudio({
             transition={{ duration: 0.2 }}
             className="grid grid-cols-1 gap-6 lg:grid-cols-12"
           >
-            <div className="rounded-2xl border border-[#dedcd1] bg-white p-6 md:p-8 lg:col-span-7">
+            <div className="rounded-2xl border border-[#e5e5e5] bg-white p-6 md:p-8 lg:col-span-7">
               <span className="rounded-full bg-[#f0f6fc] px-2.5 py-0.5 text-[11px] font-medium text-[#0066cc]">
                 Structured route · Python openpyxl
               </span>
@@ -547,11 +547,11 @@ export function BoqStudio({
                 Upload Excel BOQ
               </h2>
               <p className="mt-1 text-[14px] text-[#5e5d59]">
-                Upload your <code className="font-mono-index rounded bg-[#f5f4ed] px-1 text-[12px]">.xlsx</code> BOQ template under the active project. The software runs{' '}
+                Upload your <code className="font-mono-index rounded bg-[#f7f7f7] px-1 text-[12px]">.xlsx</code> BOQ template under the active project. The software runs{' '}
                 <strong>Validate rows</strong> on quantity, unit, and package.
               </p>
 
-              <label className="mt-5 flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[#c2c0b6] bg-[#faf9f5] px-6 py-10 text-center transition-colors hover:border-[#141413] hover:bg-[#f5f4ed]">
+              <label className="mt-5 flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[#c2c0b6] bg-[#ffffff] px-6 py-10 text-center transition-colors hover:border-[#141413] hover:bg-[#f7f7f7]">
                 <Upload className="h-6 w-6 text-[#5e5d59]" />
                 <span className="mt-3 text-[14px] font-medium text-[#141413]">
                   {excelFile ? excelFile.name : 'Choose an .xlsx BOQ file'}
@@ -582,7 +582,7 @@ export function BoqStudio({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-6 lg:col-span-5">
+            <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6 lg:col-span-5">
               <div className="text-[12px] font-medium text-[#5e5d59]">
                 Download Excel templates
               </div>
@@ -597,7 +597,7 @@ export function BoqStudio({
                 <button
                   type="button"
                   onClick={() => void downloadBoqTemplate(false)}
-                  className="pressable flex w-full items-center justify-between rounded-xl border border-[#dedcd1] bg-white px-4 py-3 text-[13px] font-medium text-[#141413] hover:border-[#141413]"
+                  className="pressable flex w-full items-center justify-between rounded-xl border border-[#e5e5e5] bg-white px-4 py-3 text-[13px] font-medium text-[#141413] hover:border-[#141413]"
                 >
                   <span className="flex items-center gap-2">
                     <Download className="h-4 w-4 text-[#1b6b46]" />
@@ -608,7 +608,7 @@ export function BoqStudio({
                 <button
                   type="button"
                   onClick={() => void downloadBoqTemplate(true)}
-                  className="pressable flex w-full items-center justify-between rounded-xl border border-[#dedcd1] bg-white px-4 py-3 text-[13px] font-medium text-[#141413] hover:border-[#c13515]"
+                  className="pressable flex w-full items-center justify-between rounded-xl border border-[#e5e5e5] bg-white px-4 py-3 text-[13px] font-medium text-[#141413] hover:border-[#c13515]"
                 >
                   <span className="flex items-center gap-2">
                     <Download className="h-4 w-4 text-[#c13515]" />
@@ -628,7 +628,7 @@ export function BoqStudio({
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.2 }}
-            className="rounded-2xl border border-[#dedcd1] bg-white p-6 md:p-8"
+            className="rounded-2xl border border-[#e5e5e5] bg-white p-6 md:p-8"
           >
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
@@ -648,7 +648,7 @@ export function BoqStudio({
               <button
                 type="button"
                 onClick={() => setAiText(SAMPLE_AI_BRIEF)}
-                className="pressable rounded-full border border-[#dedcd1] bg-[#f5f4ed] px-4 py-1.5 text-[12px] font-medium text-[#141413] hover:bg-[#e8e6dc]"
+                className="pressable rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-4 py-1.5 text-[12px] font-medium text-[#141413] hover:bg-[#f0f0f0]"
               >
                 Load sample interior brief
               </button>
@@ -664,12 +664,12 @@ export function BoqStudio({
                   value={aiText}
                   onChange={(e) => setAiText(e.target.value)}
                   placeholder="Paste architectural scope notes, room schedules, or bullet lists with quantities and units..."
-                  className="mt-1.5 w-full rounded-xl border border-[#dedcd1] bg-[#faf9f5] p-3.5 font-mono-index text-[12.5px] leading-relaxed text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
+                  className="mt-1.5 w-full rounded-xl border border-[#e5e5e5] bg-[#ffffff] p-3.5 font-mono-index text-[12.5px] leading-relaxed text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
                 />
               </div>
 
               <div className="flex flex-col justify-between lg:col-span-5">
-                <label className="flex h-full min-h-[140px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#c2c0b6] bg-[#faf9f5] p-5 text-center hover:border-[#141413] hover:bg-[#f5f4ed]">
+                <label className="flex h-full min-h-[140px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#c2c0b6] bg-[#ffffff] p-5 text-center hover:border-[#141413] hover:bg-[#f7f7f7]">
                   <Sparkles className="h-5 w-5 text-[#0066cc]" />
                   <span className="mt-2 text-[13px] font-medium text-[#141413]">
                     {aiFile ? aiFile.name : 'Or attach a brief / CSV / Excel file'}
@@ -690,7 +690,7 @@ export function BoqStudio({
                   type="button"
                   disabled={busy || (!aiFile && !aiText.trim())}
                   onClick={handleAiUpload}
-                  className="pressable mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#141413] text-[14px] font-medium text-[#faf9f5] hover:bg-[#30302e] disabled:opacity-40"
+                  className="pressable mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#141413] text-[14px] font-medium text-[#ffffff] hover:bg-[#30302e] disabled:opacity-40"
                 >
                   <Sparkles className="h-4 w-4" />
                   {busy ? 'AI Drafting & Validating...' : 'Draft BOQ Lines & Validate'}
@@ -703,8 +703,8 @@ export function BoqStudio({
 
       {/* Lane 03: Validate rows + Errors? Error Report + Create packages */}
       {editableRows.length > 0 && (
-        <section className="rounded-2xl border border-[#dedcd1] bg-white p-6 md:p-8">
-          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#dedcd1] pb-5">
+        <section className="rounded-2xl border border-[#e5e5e5] bg-white p-6 md:p-8">
+          <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e5e5e5] pb-5">
             <div>
               <div className="text-[12px] font-medium text-[#5e5d59]">
                 Design & techno-commercial · Validate rows
@@ -719,7 +719,7 @@ export function BoqStudio({
                 type="button"
                 disabled={busy}
                 onClick={handleRevalidate}
-                className="pressable inline-flex h-10 items-center gap-2 rounded-full border border-[#dedcd1] bg-[#f5f4ed] px-4 text-[13px] font-medium text-[#141413] hover:bg-[#e8e6dc]"
+                className="pressable inline-flex h-10 items-center gap-2 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-4 text-[13px] font-medium text-[#141413] hover:bg-[#f0f0f0]"
               >
                 <RefreshCw className="h-3.5 w-3.5" />
                 Re-run Validate Rows
@@ -757,7 +757,7 @@ export function BoqStudio({
           <div className="mt-5 overflow-x-auto">
             <table className="w-full text-left text-[13px]">
               <thead>
-                <tr className="border-b border-[#dedcd1] text-[12px] font-medium text-[#5e5d59]">
+                <tr className="border-b border-[#e5e5e5] text-[12px] font-medium text-[#5e5d59]">
                   <th className="py-2.5 pr-3">Row</th>
                   <th className="py-2.5 px-3">Description</th>
                   <th className="py-2.5 px-3 w-24">Quantity</th>
@@ -772,7 +772,7 @@ export function BoqStudio({
                   return (
                     <tr
                       key={row.id}
-                      className={`border-b border-[#dedcd1]/70 ${isErr ? 'bg-[#fef2f2]/60' : ''}`}
+                      className={`border-b border-[#e5e5e5]/70 ${isErr ? 'bg-[#fef2f2]/60' : ''}`}
                     >
                       <td className="font-mono-index py-2.5 pr-3 text-[12px] text-[#5e5d59]">
                         #{row.row_number}
@@ -785,7 +785,7 @@ export function BoqStudio({
                             next[idx] = { ...next[idx], description: e.target.value };
                             setEditableRows(next);
                           }}
-                          className="h-8 w-full rounded border border-[#dedcd1] bg-white px-2 text-[13px] outline-none focus:border-[#141413]"
+                          className="h-8 w-full rounded border border-[#e5e5e5] bg-white px-2 text-[13px] outline-none focus:border-[#141413]"
                         />
                       </td>
                       <td className="py-2.5 px-3">
@@ -798,7 +798,7 @@ export function BoqStudio({
                           }}
                           placeholder="Qty"
                           className={`tabular-nums h-8 w-full rounded border px-2 text-[13px] outline-none ${
-                            isErr && !row.quantity ? 'border-[#c13515] bg-white' : 'border-[#dedcd1] bg-white'
+                            isErr && !row.quantity ? 'border-[#c13515] bg-white' : 'border-[#e5e5e5] bg-white'
                           }`}
                         />
                       </td>
@@ -812,7 +812,7 @@ export function BoqStudio({
                           }}
                           placeholder="Sq.ft / Nos"
                           className={`h-8 w-full rounded border px-2 text-[13px] outline-none ${
-                            isErr && !row.unit ? 'border-[#c13515] bg-white' : 'border-[#dedcd1] bg-white'
+                            isErr && !row.unit ? 'border-[#c13515] bg-white' : 'border-[#e5e5e5] bg-white'
                           }`}
                         />
                       </td>
@@ -826,7 +826,7 @@ export function BoqStudio({
                           }}
                           placeholder="Package name"
                           className={`h-8 w-full rounded border px-2 text-[13px] outline-none ${
-                            isErr && !row.package_name ? 'border-[#c13515] bg-white' : 'border-[#dedcd1] bg-white'
+                            isErr && !row.package_name ? 'border-[#c13515] bg-white' : 'border-[#e5e5e5] bg-white'
                           }`}
                         />
                       </td>
@@ -866,7 +866,7 @@ export function BoqStudio({
           {packages.length > 0 && (
             <button
               onClick={() => onNavigate('purchase')}
-              className="pressable inline-flex items-center gap-1.5 rounded-full bg-[#141413] px-4 py-2 text-[13px] font-medium text-[#faf9f5]"
+              className="pressable inline-flex items-center gap-1.5 rounded-full bg-[#141413] px-4 py-2 text-[13px] font-medium text-[#ffffff]"
             >
               Issue RFQ in Purchase Workspace <ArrowRight className="h-3.5 w-3.5" />
             </button>
@@ -879,9 +879,9 @@ export function BoqStudio({
             return (
               <div
                 key={pkg.id}
-                className="rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-6"
+                className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6"
               >
-                <div className="flex items-start justify-between gap-3 border-b border-[#dedcd1] pb-4">
+                <div className="flex items-start justify-between gap-3 border-b border-[#e5e5e5] pb-4">
                   <div>
                     <span className="text-[12px] text-[#5e5d59]">
                       Route: {pkg.source_route.replace('_', ' ')}
@@ -901,7 +901,7 @@ export function BoqStudio({
                   </span>
                 </div>
 
-                <div className="mt-3 divide-y divide-[#dedcd1]">
+                <div className="mt-3 divide-y divide-[#e5e5e5]">
                   {pkgItems.map((item) => {
                     const bench = findBenchmark(item.description);
                     return (

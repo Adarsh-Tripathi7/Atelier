@@ -30,7 +30,7 @@ interface AuthGateProps {
 type AuthView = 'signin' | 'signup' | 'forgot' | 'reset';
 
 function passwordStrength(pw: string): { label: string; score: number; color: string } {
-  if (!pw) return { label: '', score: 0, color: 'bg-[#e8e6dc]' };
+  if (!pw) return { label: '', score: 0, color: 'bg-[#f0f0f0]' };
   let score = 0;
   if (pw.length >= 6) score += 1;
   if (pw.length >= 8 && /[0-9]/.test(pw)) score += 1;
@@ -329,9 +329,9 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
   const resetStrength = passwordStrength(newPassword);
 
   return (
-    <div className="min-h-screen bg-[#faf9f5] px-4 py-10 sm:px-8">
+    <div className="min-h-screen bg-[#ffffff] px-4 py-10 sm:px-8">
       <div className="mx-auto max-w-[1080px]">
-        <div className="flex items-center justify-between border-b border-[#dedcd1] pb-5">
+        <div className="flex items-center justify-between border-b border-[#e5e5e5] pb-5">
           <AtelierLogo tone="on-light" size={30} />
           <span className="text-[12px] text-[#5e5d59]">
             Interior Procurement & Rate Intelligence
@@ -353,7 +353,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-6">
+            <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6">
               <div className="flex items-center gap-2 text-[13px] font-semibold text-[#141413]">
                 <Sparkles className="h-4 w-4 text-[#ff385c]" />
                 Interactive Sandbox Preview
@@ -387,7 +387,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   type="button"
                   disabled={busy}
                   onClick={() => void handleQuickDemo('meera@ateliermeridian.in', 'tenant')}
-                  className="pressable flex w-full items-center justify-between rounded-xl border border-[#dedcd1] bg-white px-4 py-2.5 text-left hover:border-[#141413]"
+                  className="pressable flex w-full items-center justify-between rounded-xl border border-[#e5e5e5] bg-white px-4 py-2.5 text-left hover:border-[#141413]"
                 >
                   <div>
                     <div className="flex items-center gap-2 text-[13px] font-semibold text-[#141413]">
@@ -405,7 +405,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   type="button"
                   disabled={busy}
                   onClick={() => void handleQuickDemo('ananya@korahospitality.in', 'tenant')}
-                  className="pressable flex w-full items-center justify-between rounded-xl border border-[#dedcd1] bg-white px-4 py-2.5 text-left hover:border-[#141413]"
+                  className="pressable flex w-full items-center justify-between rounded-xl border border-[#e5e5e5] bg-white px-4 py-2.5 text-left hover:border-[#141413]"
                 >
                   <div>
                     <div className="flex items-center gap-2 text-[13px] font-semibold text-[#141413]">
@@ -423,10 +423,10 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
           </div>
 
           {/* Right Auth Form Card */}
-          <div className="rounded-2xl border border-[#dedcd1] bg-white p-6 md:p-8 surface-float lg:col-span-6">
+          <div className="rounded-2xl border border-[#e5e5e5] bg-white p-6 md:p-8 surface-float lg:col-span-6">
             {(view === 'signin' || view === 'signup') && (
               <>
-                <div className="inline-flex rounded-full border border-[#dedcd1] bg-[#f5f4ed] p-1">
+                <div className="inline-flex rounded-full border border-[#e5e5e5] bg-[#f7f7f7] p-1">
                   <button
                     type="button"
                     onClick={() => {
@@ -467,7 +467,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                         setError(null);
                         setShowGoogleModal(true);
                       }}
-                      className="pressable flex h-11 w-full items-center justify-center gap-2.5 rounded-full border border-[#dedcd1] bg-white text-[14px] font-medium text-[#141413] hover:border-[#141413] hover:bg-[#faf9f5]"
+                      className="pressable flex h-11 w-full items-center justify-center gap-2.5 rounded-full border border-[#e5e5e5] bg-white text-[14px] font-medium text-[#141413] hover:border-[#141413] hover:bg-[#ffffff]"
                     >
                       <GoogleMark />
                       Continue with Google
@@ -475,9 +475,9 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   )}
 
                   <div className="my-5 flex items-center gap-3">
-                    <div className="h-px flex-1 bg-[#dedcd1]" />
+                    <div className="h-px flex-1 bg-[#e5e5e5]" />
                     <span className="text-[12px] text-[#87867f]">or continue with email</span>
-                    <div className="h-px flex-1 bg-[#dedcd1]" />
+                    <div className="h-px flex-1 bg-[#e5e5e5]" />
                   </div>
                 </div>
               </>
@@ -507,7 +507,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
                     placeholder="name@yourstudio.com"
-                    className="mt-1.5 h-11 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3.5 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                    className="mt-1.5 h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
                   />
                 </div>
                 <div>
@@ -533,7 +533,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                       value={password}
                       onChange={(e) => setPassword(e.target.value)}
                       placeholder="Enter your password"
-                      className="h-11 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] pr-10 pl-3.5 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                      className="h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] pr-10 pl-3.5 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
                     />
                     <button
                       type="button"
@@ -569,7 +569,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                     value={orgName}
                     onChange={(e) => setOrgName(e.target.value)}
                     placeholder="e.g., Studio Vastu & Timber"
-                    className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] outline-none focus:border-[#141413]"
+                    className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] outline-none focus:border-[#141413]"
                   />
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -580,7 +580,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                       value={adminName}
                       onChange={(e) => setAdminName(e.target.value)}
                       placeholder="Ashish Tripathi"
-                      className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] outline-none focus:border-[#141413]"
+                      className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] outline-none focus:border-[#141413]"
                     />
                   </div>
                   <div>
@@ -591,7 +591,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                       value={signupEmail}
                       onChange={(e) => setSignupEmail(e.target.value)}
                       placeholder="ashish@studio.in"
-                      className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] outline-none focus:border-[#141413]"
+                      className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] outline-none focus:border-[#141413]"
                     />
                   </div>
                 </div>
@@ -604,7 +604,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                         setPlanId(e.target.value);
                         if (e.target.value === 'single_starter') setPortalMode('single_client');
                       }}
-                      className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[13px] outline-none"
+                      className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[13px] outline-none"
                     >
                       <option value="single_starter">Single-Client Starter (₹2,999/mo)</option>
                       <option value="multi_studio">Multi-Client Studio (₹8,999/mo)</option>
@@ -617,7 +617,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                       value={portalMode}
                       disabled={planId === 'single_starter'}
                       onChange={(e) => setPortalMode(e.target.value as PortalMode)}
-                      className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[13px] outline-none disabled:opacity-60"
+                      className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[13px] outline-none disabled:opacity-60"
                     >
                       <option value="multi_client">Multi-Client Agency</option>
                       <option value="single_client">Single-Client Portal</option>
@@ -634,7 +634,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                       value={signupPassword}
                       onChange={(e) => setSignupPassword(e.target.value)}
                       placeholder="Min 6 characters"
-                      className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] outline-none focus:border-[#141413]"
+                      className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] outline-none focus:border-[#141413]"
                     />
                   </div>
                   <div>
@@ -645,7 +645,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                       value={confirmPassword}
                       onChange={(e) => setConfirmPassword(e.target.value)}
                       placeholder="Re-enter password"
-                      className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] outline-none focus:border-[#141413]"
+                      className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] outline-none focus:border-[#141413]"
                     />
                   </div>
                 </div>
@@ -657,7 +657,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                         <div
                           key={step}
                           className={`h-1 rounded-full ${
-                            pwStrength.score >= step ? pwStrength.color : 'bg-[#e8e6dc]'
+                            pwStrength.score >= step ? pwStrength.color : 'bg-[#f0f0f0]'
                           }`}
                         />
                       ))}
@@ -712,7 +712,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                     value={resetEmail}
                     onChange={(e) => setResetEmail(e.target.value)}
                     placeholder="name@yourstudio.com"
-                    className="mt-1.5 h-11 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3.5 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                    className="mt-1.5 h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
                   />
                 </div>
                 <button
@@ -752,7 +752,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                     value={otpCode}
                     onChange={(e) => setOtpCode(e.target.value)}
                     placeholder={previewCode || '123456'}
-                    className="font-mono-index mt-1 h-11 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3.5 text-[16px] tracking-[0.2em] outline-none focus:border-2 focus:border-[#141413]"
+                    className="font-mono-index mt-1 h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[16px] tracking-[0.2em] outline-none focus:border-2 focus:border-[#141413]"
                   />
                 </div>
                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
@@ -764,7 +764,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
                       placeholder="Min 6 characters"
-                      className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] outline-none focus:border-[#141413]"
+                      className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] outline-none focus:border-[#141413]"
                     />
                   </div>
                   <div>
@@ -775,7 +775,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                       value={confirmNewPassword}
                       onChange={(e) => setConfirmNewPassword(e.target.value)}
                       placeholder="Re-enter password"
-                      className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] outline-none focus:border-[#141413]"
+                      className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] outline-none focus:border-[#141413]"
                     />
                   </div>
                 </div>
@@ -803,9 +803,9 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
           <form
             onSubmit={handleGoogleSubmit}
-            className="w-full max-w-md rounded-2xl border border-[#dedcd1] bg-white p-6 surface-float"
+            className="w-full max-w-md rounded-2xl border border-[#e5e5e5] bg-white p-6 surface-float"
           >
-            <div className="flex items-center gap-2.5 border-b border-[#dedcd1] pb-4">
+            <div className="flex items-center gap-2.5 border-b border-[#e5e5e5] pb-4">
               <GoogleMark />
               <div>
                 <h3 className="text-[17px] font-semibold text-[#141413]">Continue with Google</h3>
@@ -824,7 +824,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   value={googleEmail}
                   onChange={(e) => setGoogleEmail(e.target.value)}
                   placeholder="you@gmail.com"
-                  className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] outline-none focus:border-[#141413]"
+                  className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] outline-none focus:border-[#141413]"
                 />
               </div>
               <div>
@@ -834,7 +834,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   value={googleName}
                   onChange={(e) => setGoogleName(e.target.value)}
                   placeholder="Adarsh Tripathi"
-                  className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] outline-none focus:border-[#141413]"
+                  className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] outline-none focus:border-[#141413]"
                 />
               </div>
               <div>
@@ -845,7 +845,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   value={googleOrgName}
                   onChange={(e) => setGoogleOrgName(e.target.value)}
                   placeholder="Atelier Design Studio"
-                  className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] outline-none focus:border-[#141413]"
+                  className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] outline-none focus:border-[#141413]"
                 />
               </div>
 
@@ -853,7 +853,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                 <button
                   type="button"
                   onClick={() => setShowGoogleModal(false)}
-                  className="rounded-full border border-[#dedcd1] px-4 py-2 text-[13px] font-medium text-[#5e5d59]"
+                  className="rounded-full border border-[#e5e5e5] px-4 py-2 text-[13px] font-medium text-[#5e5d59]"
                 >
                   Cancel
                 </button>

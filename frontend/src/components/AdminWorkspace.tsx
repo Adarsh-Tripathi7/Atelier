@@ -124,7 +124,7 @@ export function AdminWorkspace({
   return (
     <div className="space-y-12 pb-16">
       {/* Section Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#dedcd1] pb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e5e5e5] pb-5">
         <div>
           <div className="text-[13px] font-medium text-[#5e5d59]">
             Admin workspace
@@ -141,7 +141,7 @@ export function AdminWorkspace({
           <motion.div
             initial={{ opacity: 0, y: -6 }}
             animate={{ opacity: 1, y: 0 }}
-            className="inline-flex items-center gap-2 rounded-full bg-[#141413] px-4 py-1.5 text-[13px] font-medium text-[#faf9f5]"
+            className="inline-flex items-center gap-2 rounded-full bg-[#141413] px-4 py-1.5 text-[13px] font-medium text-[#ffffff]"
           >
             <Check className="h-3.5 w-3.5 text-[#34d399]" />
             {toast}
@@ -169,11 +169,11 @@ export function AdminWorkspace({
                   className={`pressable rounded-2xl border p-5 text-left transition-all ${
                     isActive
                       ? 'border-[#141413] bg-white surface-float'
-                      : 'border-[#dedcd1] bg-[#f5f4ed] hover:border-[#c2c0b6] hover:bg-white'
+                      : 'border-[#e5e5e5] bg-[#f7f7f7] hover:border-[#c2c0b6] hover:bg-white'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">
-                    <span className="rounded-full bg-[#e8e6dc] px-2.5 py-0.5 text-[11px] font-medium text-[#30302e]">
+                    <span className="rounded-full bg-[#f0f0f0] px-2.5 py-0.5 text-[11px] font-medium text-[#30302e]">
                       {p.status}
                     </span>
                     {isActive && (
@@ -202,7 +202,7 @@ export function AdminWorkspace({
           </div>
 
           {/* Decision Diamond: BOQ Route Selector */}
-          <div className="rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-6">
+          <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6">
             <div className="flex items-center gap-2">
               <span className="inline-block h-2.5 w-2.5 rotate-45 rounded-[2px] border border-[#a15c07] bg-[#fde68a]" />
               <span className="text-[12px] font-semibold text-[#7c4606]">
@@ -238,7 +238,7 @@ export function AdminWorkspace({
                   <button
                     key={item.route}
                     onClick={() => onLaunchBoqRoute(item.route)}
-                    className="pressable group flex flex-col justify-between rounded-xl border border-[#dedcd1] bg-white p-4 text-left hover:border-[#141413]"
+                    className="pressable group flex flex-col justify-between rounded-xl border border-[#e5e5e5] bg-white p-4 text-left hover:border-[#141413]"
                   >
                     <div>
                       <Icon className="h-4 w-4 text-[#30302e]" />
@@ -260,7 +260,7 @@ export function AdminWorkspace({
         {/* Create New Project Form */}
         <form
           onSubmit={handleProjectSubmit}
-          className="h-fit rounded-2xl border border-[#dedcd1] bg-white p-6 lg:col-span-5"
+          className="h-fit rounded-2xl border border-[#e5e5e5] bg-white p-6 lg:col-span-5"
         >
           <div className="flex items-center gap-2 text-[17px] font-semibold text-[#141413]">
             <FolderPlus className="h-4 w-4 text-[#ff385c]" />
@@ -278,7 +278,7 @@ export function AdminWorkspace({
                 value={projName}
                 onChange={(e) => setProjName(e.target.value)}
                 placeholder="e.g., Verve Executive Lounge — BKC"
-                className="mt-1.5 h-11 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
+                className="mt-1.5 h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
               />
             </div>
 
@@ -290,7 +290,7 @@ export function AdminWorkspace({
                   value={client}
                   onChange={(e) => setClient(e.target.value)}
                   placeholder="Verve Hospitality"
-                  className="mt-1.5 h-11 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
+                  className="mt-1.5 h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
                 />
               </div>
               <div>
@@ -299,7 +299,7 @@ export function AdminWorkspace({
                   type="number"
                   value={areaSqft}
                   onChange={(e) => setAreaSqft(e.target.value)}
-                  className="mt-1.5 h-11 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
+                  className="mt-1.5 h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
                 />
               </div>
             </div>
@@ -311,7 +311,7 @@ export function AdminWorkspace({
                   value={location}
                   onChange={(e) => setLocation(e.target.value)}
                   placeholder="Mumbai, MH"
-                  className="mt-1.5 h-11 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
+                  className="mt-1.5 h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
                 />
               </div>
               <div>
@@ -319,7 +319,7 @@ export function AdminWorkspace({
                 <select
                   value={boqRoute}
                   onChange={(e) => setBoqRoute(e.target.value as BoqRoute)}
-                  className="mt-1.5 h-11 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
+                  className="mt-1.5 h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
                 >
                   <option value="excel">Upload Excel BOQ</option>
                   <option value="ai_upload">Create BOQ with AI upload</option>
@@ -331,7 +331,7 @@ export function AdminWorkspace({
             <button
               type="submit"
               disabled={creatingProj}
-              className="pressable h-11 w-full rounded-lg bg-[#141413] text-[14px] font-medium text-[#faf9f5] hover:bg-[#30302e] disabled:opacity-50"
+              className="pressable h-11 w-full rounded-lg bg-[#141413] text-[14px] font-medium text-[#ffffff] hover:bg-[#30302e] disabled:opacity-50"
             >
               {creatingProj ? 'Creating project...' : 'Create Project Workspace'}
             </button>
@@ -340,7 +340,7 @@ export function AdminWorkspace({
       </div>
 
       {/* Step 1: Onboard Team Members & Vendors */}
-      <div className="grid grid-cols-1 gap-8 border-t border-[#dedcd1] pt-10 lg:grid-cols-12">
+      <div className="grid grid-cols-1 gap-8 border-t border-[#e5e5e5] pt-10 lg:grid-cols-12">
         <div className="lg:col-span-8">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
@@ -358,8 +358,8 @@ export function AdminWorkspace({
                   onClick={() => setRoleFilter(r)}
                   className={`pressable rounded-full border px-3 py-1 text-[12px] font-medium ${
                     roleFilter === r
-                      ? 'border-[#141413] bg-[#141413] text-[#faf9f5]'
-                      : 'border-[#dedcd1] bg-[#f5f4ed] text-[#5e5d59] hover:bg-[#e8e6dc]'
+                      ? 'border-[#141413] bg-[#141413] text-[#ffffff]'
+                      : 'border-[#e5e5e5] bg-[#f7f7f7] text-[#5e5d59] hover:bg-[#f0f0f0]'
                   }`}
                 >
                   {r === 'ALL' ? 'All' : r}
@@ -368,16 +368,16 @@ export function AdminWorkspace({
             </div>
           </div>
 
-          <div className="overflow-hidden rounded-2xl border border-[#dedcd1] bg-white">
+          <div className="overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white">
             {filteredUsers.map((u, idx) => (
               <div
                 key={u.id}
                 className={`flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 ${
-                  idx !== 0 ? 'border-t border-[#dedcd1]' : ''
+                  idx !== 0 ? 'border-t border-[#e5e5e5]' : ''
                 }`}
               >
                 <div className="flex items-center gap-3.5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#e8e6dc] text-[12px] font-semibold text-[#141413]">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f0f0f0] text-[12px] font-semibold text-[#141413]">
                     {u.avatar_initials}
                   </div>
                   <div>
@@ -391,7 +391,7 @@ export function AdminWorkspace({
                   className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                     u.role === 'Vendor'
                       ? 'bg-[#f0f6fc] text-[#0066cc]'
-                      : 'bg-[#f5f4ed] text-[#30302e]'
+                      : 'bg-[#f7f7f7] text-[#30302e]'
                   }`}
                 >
                   {u.role}
@@ -403,7 +403,7 @@ export function AdminWorkspace({
 
         <form
           onSubmit={handleUserSubmit}
-          className="h-fit rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-6 lg:col-span-4"
+          className="h-fit rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6 lg:col-span-4"
         >
           <div className="flex items-center gap-2 text-[17px] font-semibold text-[#141413]">
             <UserPlus className="h-4 w-4 text-[#141413]" />
@@ -421,7 +421,7 @@ export function AdminWorkspace({
                 value={userName}
                 onChange={(e) => setUserName(e.target.value)}
                 placeholder="e.g., Kabir Malhotra"
-                className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
               />
             </div>
             <div>
@@ -432,7 +432,7 @@ export function AdminWorkspace({
                 value={userEmail}
                 onChange={(e) => setUserEmail(e.target.value)}
                 placeholder="kabir@studio.in"
-                className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
               />
             </div>
             <div>
@@ -440,7 +440,7 @@ export function AdminWorkspace({
               <select
                 value={userRole}
                 onChange={(e) => setUserRole(e.target.value as UserRole)}
-                className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
               >
                 {ROLES.map((r) => (
                   <option key={r} value={r}>
@@ -457,7 +457,7 @@ export function AdminWorkspace({
                 value={userSpecialty}
                 onChange={(e) => setUserSpecialty(e.target.value)}
                 placeholder="e.g., Custom Millwork / QS"
-                className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
               />
             </div>
             <div>
@@ -465,7 +465,7 @@ export function AdminWorkspace({
               <input
                 value={userCompany}
                 onChange={(e) => setUserCompany(e.target.value)}
-                className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
               />
             </div>
 

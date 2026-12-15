@@ -171,7 +171,7 @@ export function VendorPortal({
   return (
     <div className="space-y-10 pb-16">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#dedcd1] pb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e5e5e5] pb-5">
         <div>
           <div className="text-[13px] font-medium text-[#5e5d59]">
             Vendors & quote capture
@@ -187,7 +187,7 @@ export function VendorPortal({
         {!isIsolated && onNavigate && (
           <button
             onClick={() => onNavigate('purchase')}
-            className="pressable inline-flex items-center gap-2 rounded-full border border-[#dedcd1] bg-[#f5f4ed] px-4 py-2 text-[13px] font-medium text-[#141413] hover:bg-[#e8e6dc]"
+            className="pressable inline-flex items-center gap-2 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-4 py-2 text-[13px] font-medium text-[#141413] hover:bg-[#f0f0f0]"
           >
             View in Compare Quotes <ArrowRight className="h-3.5 w-3.5" />
           </button>
@@ -226,7 +226,7 @@ export function VendorPortal({
       )}
 
       {/* Auto-Capture Filled RFQ Excel Upload Banner */}
-      <div className="rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-6">
+      <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <div className="flex items-center gap-2 text-[16px] font-semibold text-[#141413]">
@@ -242,7 +242,7 @@ export function VendorPortal({
               <button
                 type="button"
                 onClick={() => void downloadRfqExcel(matchedRfq.id, matchedRfq.rfq_code, false)}
-                className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#dedcd1] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#141413] hover:border-[#141413]"
+                className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#141413] hover:border-[#141413]"
               >
                 <Download className="h-3.5 w-3.5" />
                 Blank {matchedRfq.rfq_code}.xlsx
@@ -250,7 +250,7 @@ export function VendorPortal({
               <button
                 type="button"
                 onClick={() => void downloadRfqExcel(matchedRfq.id, matchedRfq.rfq_code, true)}
-                className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#dedcd1] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#0066cc] hover:border-[#0066cc]"
+                className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#0066cc] hover:border-[#0066cc]"
               >
                 <Download className="h-3.5 w-3.5" />
                 Sample Filled Excel
@@ -283,9 +283,9 @@ export function VendorPortal({
         {/* Quote Submission Form */}
         <form
           onSubmit={handleSubmit}
-          className="rounded-2xl border border-[#dedcd1] bg-white p-6 md:p-8 lg:col-span-8"
+          className="rounded-2xl border border-[#e5e5e5] bg-white p-6 md:p-8 lg:col-span-8"
         >
-          <div className="grid grid-cols-1 gap-4 border-b border-[#dedcd1] pb-5 sm:grid-cols-3">
+          <div className="grid grid-cols-1 gap-4 border-b border-[#e5e5e5] pb-5 sm:grid-cols-3">
             <div>
               <label className="block text-[12px] font-medium text-[#5e5d59]">
                 Match by Unique RFQ Code
@@ -295,7 +295,7 @@ export function VendorPortal({
                 value={rfqCode}
                 onChange={(e) => setRfqCode(e.target.value)}
                 placeholder="RFQ-2026-104"
-                className="font-mono-index mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[13px] font-semibold uppercase outline-none focus:border-2 focus:border-[#141413] read-only:opacity-80"
+                className="font-mono-index mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[13px] font-semibold uppercase outline-none focus:border-2 focus:border-[#141413] read-only:opacity-80"
               />
               {!isIsolated && (
                 <div className="mt-1.5 flex flex-wrap gap-1.5">
@@ -307,7 +307,7 @@ export function VendorPortal({
                       className={`font-mono-index rounded px-2 py-0.5 text-[10px] ${
                         r.rfq_code === rfqCode
                           ? 'bg-[#141413] text-white'
-                          : 'bg-[#f5f4ed] text-[#5e5d59]'
+                          : 'bg-[#f7f7f7] text-[#5e5d59]'
                       }`}
                     >
                       {r.rfq_code}
@@ -320,14 +320,14 @@ export function VendorPortal({
             <div>
               <label className="block text-[12px] font-medium text-[#5e5d59]">Responding Vendor</label>
               {isIsolated && lockedVendor ? (
-                <div className="mt-1 flex h-10 items-center rounded-lg border border-[#dedcd1] bg-[#f5f4ed] px-3 text-[13px] font-medium text-[#141413]">
+                <div className="mt-1 flex h-10 items-center rounded-lg border border-[#e5e5e5] bg-[#f7f7f7] px-3 text-[13px] font-medium text-[#141413]">
                   {lockedVendor.name}
                 </div>
               ) : (
                 <select
                   value={vendorId}
                   onChange={(e) => setVendorId(e.target.value)}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[13px] outline-none focus:border-2 focus:border-[#141413]"
+                  className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[13px] outline-none focus:border-2 focus:border-[#141413]"
                 >
                   {vendors.map((v) => (
                     <option key={v.id} value={v.id}>
@@ -358,7 +358,7 @@ export function VendorPortal({
                       className={`pressable flex h-10 items-center justify-center gap-1 rounded-lg border text-[12px] font-medium ${
                         active
                           ? 'border-[#141413] bg-[#141413] text-white'
-                          : 'border-[#dedcd1] bg-[#faf9f5] text-[#5e5d59]'
+                          : 'border-[#e5e5e5] bg-[#ffffff] text-[#5e5d59]'
                       }`}
                     >
                       <Icon className="h-3.5 w-3.5" />
@@ -375,7 +375,7 @@ export function VendorPortal({
               <div className="mt-5 overflow-x-auto">
                 <table className="w-full text-left text-[13px]">
                   <thead>
-                    <tr className="border-b border-[#dedcd1] text-[12px] font-medium text-[#5e5d59]">
+                    <tr className="border-b border-[#e5e5e5] text-[12px] font-medium text-[#5e5d59]">
                       <th className="py-2.5 pr-3">Item & Qty</th>
                       <th className="py-2.5 px-3 w-36">Unit Rate (INR)</th>
                       <th className="py-2.5 px-3 w-28">Lead (Days)</th>
@@ -387,7 +387,7 @@ export function VendorPortal({
                       const rateVal = Number(rates[item.id]) || 0;
                       const amt = rateVal * (Number(item.quantity) || 1);
                       return (
-                        <tr key={item.id} className="border-b border-[#dedcd1]/70">
+                        <tr key={item.id} className="border-b border-[#e5e5e5]/70">
                           <td className="py-3 pr-3">
                             <div className="font-medium text-[#141413]">{item.description}</div>
                             <div className="text-[12px] text-[#5e5d59]">
@@ -402,7 +402,7 @@ export function VendorPortal({
                               onChange={(e) =>
                                 setRates((prev) => ({ ...prev, [item.id]: e.target.value }))
                               }
-                              className="tabular-nums h-9 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-2.5 font-medium outline-none focus:border-[#141413]"
+                              className="tabular-nums h-9 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-2.5 font-medium outline-none focus:border-[#141413]"
                             />
                           </td>
                           <td className="py-3 px-3">
@@ -413,7 +413,7 @@ export function VendorPortal({
                               onChange={(e) =>
                                 setLeadDays((prev) => ({ ...prev, [item.id]: e.target.value }))
                               }
-                              className="tabular-nums h-9 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-2.5 outline-none focus:border-[#141413]"
+                              className="tabular-nums h-9 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-2.5 outline-none focus:border-[#141413]"
                             />
                           </td>
                           <td className="tabular-nums py-3 pl-3 text-right font-semibold text-[#141413]">
@@ -434,7 +434,7 @@ export function VendorPortal({
                   <input
                     value={notes}
                     onChange={(e) => setNotes(e.target.value)}
-                    className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[13px] outline-none focus:border-[#141413]"
+                    className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[13px] outline-none focus:border-[#141413]"
                   />
                 </div>
 
@@ -470,7 +470,7 @@ export function VendorPortal({
         </form>
 
         {/* Version History Sidebar */}
-        <div className="h-fit rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-6 lg:col-span-4">
+        <div className="h-fit rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6 lg:col-span-4">
           <div className="flex items-center gap-2 text-[16px] font-semibold text-[#141413]">
             <GitBranch className="h-4 w-4 text-[#0066cc]" />
             Vendor Quote Versions
@@ -486,7 +486,7 @@ export function VendorPortal({
               <div
                 key={q.id}
                 className={`rounded-xl border p-4 ${
-                  q.is_latest === 1 ? 'border-[#141413] bg-white' : 'border-[#dedcd1] bg-[#faf9f5]'
+                  q.is_latest === 1 ? 'border-[#141413] bg-white' : 'border-[#e5e5e5] bg-[#ffffff]'
                 }`}
               >
                 <div className="flex items-center justify-between">

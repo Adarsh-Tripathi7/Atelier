@@ -51,7 +51,7 @@ export function PriceHistoryView({ entries }: PriceHistoryViewProps) {
   return (
     <div className="space-y-10 pb-16">
       {/* Header & Anthropic Section Count Bar */}
-      <div className="border-b border-[#dedcd1] pb-5">
+      <div className="border-b border-[#e5e5e5] pb-5">
         <div className="text-[13px] font-medium text-[#5e5d59]">
           Price history intelligence
         </div>
@@ -70,7 +70,7 @@ export function PriceHistoryView({ entries }: PriceHistoryViewProps) {
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search item, vendor, project, or RFQ code..."
-              className="h-11 w-full rounded-full border border-[#dedcd1] bg-white pr-4 pl-10 text-[14px] text-[#141413] outline-none surface-float focus:border-[#141413]"
+              className="h-11 w-full rounded-full border border-[#e5e5e5] bg-white pr-4 pl-10 text-[14px] text-[#141413] outline-none surface-float focus:border-[#141413]"
             />
           </div>
 
@@ -86,8 +86,8 @@ export function PriceHistoryView({ entries }: PriceHistoryViewProps) {
               onClick={() => setPkgFilter(p)}
               className={`pressable rounded-full border px-3.5 py-1 text-[12px] font-medium ${
                 pkgFilter === p
-                  ? 'border-[#141413] bg-[#141413] text-[#faf9f5]'
-                  : 'border-[#dedcd1] bg-[#f5f4ed] text-[#5e5d59] hover:bg-[#e8e6dc]'
+                  ? 'border-[#141413] bg-[#141413] text-[#ffffff]'
+                  : 'border-[#e5e5e5] bg-[#f7f7f7] text-[#5e5d59] hover:bg-[#f0f0f0]'
               }`}
             >
               {p === 'ALL' ? 'All Packages' : p}
@@ -104,14 +104,14 @@ export function PriceHistoryView({ entries }: PriceHistoryViewProps) {
           return (
             <div
               key={`${sum.item}-${sum.unit}`}
-              className="rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-5"
+              className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-5"
             >
               <div className="flex items-center justify-between text-[12px] text-[#5e5d59]">
                 <span>{sum.latest.package_name}</span>
                 <span>{sum.rates.length} quote(s)</span>
               </div>
               <h3 className="mt-2 text-[16px] font-semibold text-[#141413]">{sum.item}</h3>
-              <div className="mt-4 flex items-baseline justify-between border-t border-[#dedcd1] pt-3">
+              <div className="mt-4 flex items-baseline justify-between border-t border-[#e5e5e5] pt-3">
                 <div>
                   <div className="text-[11px] text-[#87867f]">Lowest recorded</div>
                   <div className="tabular-nums flex items-center gap-1 text-[20px] font-semibold text-[#1b6b46]">
@@ -133,11 +133,11 @@ export function PriceHistoryView({ entries }: PriceHistoryViewProps) {
       </div>
 
       {/* Hairline-Ruled Ledger Table */}
-      <div className="overflow-hidden rounded-2xl border border-[#dedcd1] bg-white">
+      <div className="overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-[13px]">
             <thead>
-              <tr className="border-b border-[#dedcd1] bg-[#f5f4ed] text-[12px] font-medium text-[#5e5d59]">
+              <tr className="border-b border-[#e5e5e5] bg-[#f7f7f7] text-[12px] font-medium text-[#5e5d59]">
                 <th className="py-3 px-4">Item</th>
                 <th className="py-3 px-4">Package</th>
                 <th className="py-3 px-4">Rate</th>
@@ -148,7 +148,7 @@ export function PriceHistoryView({ entries }: PriceHistoryViewProps) {
             </thead>
             <tbody>
               {filtered.map((entry) => (
-                <tr key={entry.id} className="border-b border-[#dedcd1]/70 last:border-b-0 hover:bg-[#faf9f5]">
+                <tr key={entry.id} className="border-b border-[#e5e5e5]/70 last:border-b-0 hover:bg-[#ffffff]">
                   <td className="py-3 px-4 font-medium text-[#141413]">{entry.item_name}</td>
                   <td className="py-3 px-4 text-[#5e5d59]">{entry.package_name}</td>
                   <td className="tabular-nums py-3 px-4 font-semibold text-[#141413]">
@@ -157,7 +157,7 @@ export function PriceHistoryView({ entries }: PriceHistoryViewProps) {
                   </td>
                   <td className="py-3 px-4 text-[#30302e]">{entry.vendor_name}</td>
                   <td className="py-3 px-4">
-                    <span className="font-mono-index rounded bg-[#f5f4ed] px-2 py-0.5 text-[11px] text-[#30302e]">
+                    <span className="font-mono-index rounded bg-[#f7f7f7] px-2 py-0.5 text-[11px] text-[#30302e]">
                       {entry.rfq_code}
                     </span>
                     <span className="ml-2 text-[12px] text-[#5e5d59]">{entry.project_name}</span>

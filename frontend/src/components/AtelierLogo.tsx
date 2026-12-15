@@ -11,8 +11,8 @@ export function AtelierLogo({
   showWordmark = true,
   label = 'Atelier',
 }: AtelierLogoProps) {
-  const primary = tone === 'on-dark' ? '#FAF9F5' : '#141413';
-  const textColor = tone === 'on-dark' ? 'text-[#faf9f5]' : 'text-[#141413]';
+  const primary = tone === 'on-dark' ? '#ffffff' : '#141413';
+  const textColor = tone === 'on-dark' ? 'text-[#ffffff]' : 'text-[#141413]';
 
   return (
     <span className="inline-flex items-center gap-2.5 select-none">

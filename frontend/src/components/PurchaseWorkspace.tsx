@@ -46,7 +46,7 @@ function ChannelBadge({ channel }: { channel: string }) {
       <Monitor className="h-3 w-3 text-[#30302e]" />
     );
   return (
-    <span className="inline-flex items-center gap-1 rounded-full border border-[#dedcd1] bg-[#faf9f5] px-2 py-0.5 text-[11px] font-medium text-[#30302e]">
+    <span className="inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#ffffff] px-2 py-0.5 text-[11px] font-medium text-[#30302e]">
       {icon}
       {channel}
     </span>
@@ -315,7 +315,7 @@ export function PurchaseWorkspace({
   return (
     <div className="space-y-10 pb-16">
       {/* Header */}
-      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#dedcd1] pb-5">
+      <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e5e5e5] pb-5">
         <div>
           <div className="text-[13px] font-medium text-[#5e5d59]">
             Purchase team
@@ -353,7 +353,7 @@ export function PurchaseWorkspace({
           onSubmit={handleCreateRfq}
           className="rounded-2xl border border-[#141413] bg-white p-6 md:p-8 surface-float"
         >
-          <div className="flex items-center justify-between border-b border-[#dedcd1] pb-4">
+          <div className="flex items-center justify-between border-b border-[#e5e5e5] pb-4">
             <div>
               <h2 className="text-[19px] font-semibold text-[#141413]">
                 Create New RFQ
@@ -362,7 +362,7 @@ export function PurchaseWorkspace({
                 Select packages, invited vendors, and due date. A unique RFQ code is auto-generated.
               </p>
             </div>
-            <span className="font-mono-index rounded-full bg-[#f5f4ed] px-3 py-1 text-[11px] font-medium text-[#30302e]">
+            <span className="font-mono-index rounded-full bg-[#f7f7f7] px-3 py-1 text-[11px] font-medium text-[#30302e]">
               AUTO CODE: RFQ-2026-XXX
             </span>
           </div>
@@ -376,7 +376,7 @@ export function PurchaseWorkspace({
                   value={rfqTitle}
                   onChange={(e) => setRfqTitle(e.target.value)}
                   placeholder="e.g., Stone & Terrazzo Flooring Package"
-                  className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                  className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
                 />
               </div>
               <div>
@@ -386,7 +386,7 @@ export function PurchaseWorkspace({
                   required
                   value={dueDate}
                   onChange={(e) => setDueDate(e.target.value)}
-                  className="mt-1 h-10 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                  className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
                 />
               </div>
               <div>
@@ -396,7 +396,7 @@ export function PurchaseWorkspace({
                   value={rfqNotes}
                   onChange={(e) => setRfqNotes(e.target.value)}
                   placeholder="Delivery timeline, sample approval, warranty terms..."
-                  className="mt-1 w-full rounded-lg border border-[#dedcd1] bg-[#faf9f5] p-3 text-[13px] outline-none focus:border-2 focus:border-[#141413]"
+                  className="mt-1 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] p-3 text-[13px] outline-none focus:border-2 focus:border-[#141413]"
                 />
               </div>
             </div>
@@ -419,8 +419,8 @@ export function PurchaseWorkspace({
                       }
                       className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2.5 text-left text-[13px] ${
                         checked
-                          ? 'border-[#141413] bg-[#f5f4ed] font-medium text-[#141413]'
-                          : 'border-[#dedcd1] bg-white text-[#5e5d59]'
+                          ? 'border-[#141413] bg-[#f7f7f7] font-medium text-[#141413]'
+                          : 'border-[#e5e5e5] bg-white text-[#5e5d59]'
                       }`}
                     >
                       <span className="truncate">{p.name}</span>
@@ -452,8 +452,8 @@ export function PurchaseWorkspace({
                       }
                       className={`flex w-full items-center justify-between rounded-xl border px-3.5 py-2 text-left text-[13px] ${
                         checked
-                          ? 'border-[#141413] bg-[#f5f4ed] font-medium text-[#141413]'
-                          : 'border-[#dedcd1] bg-white text-[#5e5d59]'
+                          ? 'border-[#141413] bg-[#f7f7f7] font-medium text-[#141413]'
+                          : 'border-[#e5e5e5] bg-white text-[#5e5d59]'
                       }`}
                     >
                       <div>
@@ -468,11 +468,11 @@ export function PurchaseWorkspace({
             </div>
           </div>
 
-          <div className="mt-6 flex justify-end gap-3 border-t border-[#dedcd1] pt-4">
+          <div className="mt-6 flex justify-end gap-3 border-t border-[#e5e5e5] pt-4">
             <button
               type="submit"
               disabled={creatingRfq || !selectedPkgIds.length || !selectedVendorIds.length}
-              className="pressable h-10 rounded-full bg-[#141413] px-6 text-[14px] font-medium text-[#faf9f5] hover:bg-[#30302e] disabled:opacity-40"
+              className="pressable h-10 rounded-full bg-[#141413] px-6 text-[14px] font-medium text-[#ffffff] hover:bg-[#30302e] disabled:opacity-40"
             >
               {creatingRfq ? 'Issuing RFQ...' : 'Issue RFQ & Generate Code'}
             </button>
@@ -490,8 +490,8 @@ export function PurchaseWorkspace({
               onClick={() => setSelectedRfqId(r.id)}
               className={`pressable flex items-center gap-2.5 rounded-full border px-4 py-2 text-[13px] transition-colors ${
                 active
-                  ? 'border-[#141413] bg-[#141413] text-[#faf9f5]'
-                  : 'border-[#dedcd1] bg-white text-[#30302e] hover:bg-[#f5f4ed]'
+                  ? 'border-[#141413] bg-[#141413] text-[#ffffff]'
+                  : 'border-[#e5e5e5] bg-white text-[#30302e] hover:bg-[#f7f7f7]'
               }`}
             >
               <span className="font-mono-index text-[11px] font-semibold">{r.rfq_code}</span>
@@ -499,7 +499,7 @@ export function PurchaseWorkspace({
               <span className="font-medium">{r.title}</span>
               <span
                 className={`font-mono-index rounded-full px-2 py-0.5 text-[10px] uppercase ${
-                  active ? 'bg-white/15 text-white' : 'bg-[#f5f4ed] text-[#5e5d59]'
+                  active ? 'bg-white/15 text-white' : 'bg-[#f7f7f7] text-[#5e5d59]'
                 }`}
               >
                 {r.quotes.filter((q) => q.is_latest === 1).length} quotes
@@ -513,7 +513,7 @@ export function PurchaseWorkspace({
       {activeRfq ? (
         <div className="space-y-8">
           {/* RFQ Metadata Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] px-6 py-4">
+          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] px-6 py-4">
             <div className="flex flex-wrap items-center gap-6">
               <div>
                 <div className="text-[11px] font-medium text-[#87867f]">
@@ -523,7 +523,7 @@ export function PurchaseWorkspace({
                   {activeRfq.rfq_code}
                 </div>
               </div>
-              <div className="h-8 w-px bg-[#dedcd1]" />
+              <div className="h-8 w-px bg-[#e5e5e5]" />
               <div>
                 <div className="text-[11px] font-medium text-[#87867f]">
                   Due date
@@ -532,7 +532,7 @@ export function PurchaseWorkspace({
                   {formatShortDate(activeRfq.due_date)}
                 </div>
               </div>
-              <div className="h-8 w-px bg-[#dedcd1]" />
+              <div className="h-8 w-px bg-[#e5e5e5]" />
               <div>
                 <div className="text-[11px] font-medium text-[#87867f]">
                   Status
@@ -546,7 +546,7 @@ export function PurchaseWorkspace({
             <div className="flex flex-wrap items-center gap-3">
               <button
                 onClick={() => setShowVersions((v) => !v)}
-                className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#dedcd1] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#30302e]"
+                className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#30302e]"
               >
                 <GitCommitHorizontal className="h-3.5 w-3.5" />
                 {showVersions ? 'Hide Version Log' : `All Quote Versions (${activeRfq.quotes.length})`}
@@ -569,15 +569,15 @@ export function PurchaseWorkspace({
 
           {/* Version History Drawer */}
           {showVersions && (
-            <div className="rounded-2xl border border-[#dedcd1] bg-white p-5">
+            <div className="rounded-2xl border border-[#e5e5e5] bg-white p-5">
               <div className="font-mono-index mb-3 text-[11px] tracking-[0.1em] text-[#87867f] uppercase">
                 SAVED QUOTE VERSIONS (MATCHED BY {activeRfq.rfq_code})
               </div>
-              <div className="divide-y divide-[#dedcd1]">
+              <div className="divide-y divide-[#e5e5e5]">
                 {activeRfq.quotes.map((q) => (
                   <div key={q.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-[13px]">
                     <div className="flex items-center gap-3">
-                      <span className="font-mono-index rounded bg-[#f5f4ed] px-2 py-0.5 text-[11px] font-semibold">
+                      <span className="font-mono-index rounded bg-[#f7f7f7] px-2 py-0.5 text-[11px] font-semibold">
                         v{q.version}
                       </span>
                       <span className="font-medium text-[#141413]">{q.vendor_name}</span>
@@ -602,8 +602,8 @@ export function PurchaseWorkspace({
 
           {/* One-Click Send RFQ Excel (Email & WhatsApp) + Auto-Capture Returned Excel */}
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <div className="rounded-2xl border border-[#dedcd1] bg-white p-6 lg:col-span-7">
-              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#dedcd1] pb-4">
+            <div className="rounded-2xl border border-[#e5e5e5] bg-white p-6 lg:col-span-7">
+              <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e5e5] pb-4">
                 <div>
                   <h3 className="text-[16px] font-semibold text-[#141413]">
                     Send RFQ Excel to Vendors (One-Click)
@@ -615,14 +615,14 @@ export function PurchaseWorkspace({
                 <button
                   type="button"
                   onClick={() => void downloadRfqExcel(activeRfq.id, activeRfq.rfq_code, false)}
-                  className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#dedcd1] bg-[#f5f4ed] px-3.5 py-1.5 text-[12px] font-medium text-[#141413] hover:bg-[#e8e6dc]"
+                  className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-3.5 py-1.5 text-[12px] font-medium text-[#141413] hover:bg-[#f0f0f0]"
                 >
                   <Download className="h-3.5 w-3.5" />
                   Download RFQ Excel
                 </button>
               </div>
 
-              <div className="mt-3 divide-y divide-[#dedcd1]">
+              <div className="mt-3 divide-y divide-[#e5e5e5]">
                 {vendors
                   .filter((v) => activeRfq.vendor_ids.includes(v.id))
                   .map((v) => {
@@ -637,7 +637,7 @@ export function PurchaseWorkspace({
                           <button
                             type="button"
                             onClick={() => void handleCopyVendorLink(v)}
-                            className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#dedcd1] bg-white px-3 py-1.5 text-[12px] font-medium text-[#30302e] hover:border-[#141413]"
+                            className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-3 py-1.5 text-[12px] font-medium text-[#30302e] hover:border-[#141413]"
                           >
                             <Copy className="h-3 w-3" />
                             Portal Link
@@ -645,7 +645,7 @@ export function PurchaseWorkspace({
                           <button
                             type="button"
                             onClick={() => void handleOneClickSend(v, 'Email')}
-                            className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#dedcd1] bg-[#faf9f5] px-3.5 py-1.5 text-[12px] font-medium text-[#141413] hover:border-[#0066cc] hover:text-[#0066cc]"
+                            className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-[#ffffff] px-3.5 py-1.5 text-[12px] font-medium text-[#141413] hover:border-[#0066cc] hover:text-[#0066cc]"
                           >
                             <Mail className="h-3.5 w-3.5 text-[#0066cc]" />
                             {sentChannels.includes('Email') ? 'Sent Email' : 'Send on Email'}
@@ -665,7 +665,7 @@ export function PurchaseWorkspace({
               </div>
             </div>
 
-            <div className="rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-6 lg:col-span-5">
+            <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6 lg:col-span-5">
               <div className="flex items-center justify-between">
                 <h3 className="text-[16px] font-semibold text-[#141413]">
                   Auto-Capture Returned Excel
@@ -682,7 +682,7 @@ export function PurchaseWorkspace({
                   <select
                     value={replyVendorId}
                     onChange={(e) => setReplyVendorId(e.target.value)}
-                    className="mt-1 h-9 w-full rounded-lg border border-[#dedcd1] bg-white px-2.5 text-[12px] outline-none"
+                    className="mt-1 h-9 w-full rounded-lg border border-[#e5e5e5] bg-white px-2.5 text-[12px] outline-none"
                   >
                     {vendors.map((v) => (
                       <option key={v.id} value={v.id}>{v.name}</option>
@@ -694,7 +694,7 @@ export function PurchaseWorkspace({
                   <select
                     value={replyChannel}
                     onChange={(e) => setReplyChannel(e.target.value as QuoteChannel)}
-                    className="mt-1 h-9 w-full rounded-lg border border-[#dedcd1] bg-white px-2.5 text-[12px] outline-none"
+                    className="mt-1 h-9 w-full rounded-lg border border-[#e5e5e5] bg-white px-2.5 text-[12px] outline-none"
                   >
                     <option value="WhatsApp">WhatsApp</option>
                     <option value="Email">Email</option>
@@ -745,7 +745,7 @@ export function PurchaseWorkspace({
                 </div>
 
                 {/* Award Mode Toggle */}
-                <div className="inline-flex rounded-full border border-[#dedcd1] bg-[#f5f4ed] p-1">
+                <div className="inline-flex rounded-full border border-[#e5e5e5] bg-[#f7f7f7] p-1">
                   <button
                     onClick={() => setAwardMode('package')}
                     className={`pressable flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12px] font-medium ${
@@ -771,25 +771,25 @@ export function PurchaseWorkspace({
                 </div>
               </div>
 
-              <div className="overflow-hidden rounded-2xl border border-[#dedcd1] bg-white">
+              <div className="overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-[13px]">
                     <thead>
-                      <tr className="border-b border-[#dedcd1] bg-[#faf9f5]">
+                      <tr className="border-b border-[#e5e5e5] bg-[#ffffff]">
                         <th className="p-4 text-[12px] font-medium text-[#5e5d59]">
                           BOQ Item & Quantity
                         </th>
                         {latestQuotes.map((q) => {
                           const isBest = bestOverallQuote?.id === q.id;
                           return (
-                            <th key={q.id} className="min-w-[210px] border-l border-[#dedcd1] p-4 align-top">
+                            <th key={q.id} className="min-w-[210px] border-l border-[#e5e5e5] p-4 align-top">
                               <div className="flex items-start justify-between gap-2">
                                 <div>
                                   <div className="text-[14px] font-semibold text-[#141413]">
                                     {q.vendor_name}
                                   </div>
                                   <div className="mt-1 flex items-center gap-1.5">
-                                    <span className="font-mono-index rounded bg-[#f5f4ed] px-1.5 py-0.5 text-[10px] font-medium text-[#30302e]">
+                                    <span className="font-mono-index rounded bg-[#f7f7f7] px-1.5 py-0.5 text-[10px] font-medium text-[#30302e]">
                                       v{q.version}
                                     </span>
                                     <ChannelBadge channel={q.channel} />
@@ -811,7 +811,7 @@ export function PurchaseWorkspace({
                       {rfqBoqItems.map((item) => {
                         const lowestLine = lowestByLine[item.id];
                         return (
-                          <tr key={item.id} className="border-b border-[#dedcd1]/80">
+                          <tr key={item.id} className="border-b border-[#e5e5e5]/80">
                             <td className="p-4">
                               <div className="font-medium text-[#141413]">{item.description}</div>
                               <div className="mt-0.5 text-[12px] text-[#5e5d59]">
@@ -838,8 +838,8 @@ export function PurchaseWorkspace({
                                       setSplitSelections((prev) => ({ ...prev, [item.id]: q.id }));
                                     }
                                   }}
-                                  className={`border-l border-[#dedcd1] p-4 transition-colors ${
-                                    awardMode === 'split_line' ? 'cursor-pointer hover:bg-[#faf9f5]' : ''
+                                  className={`border-l border-[#e5e5e5] p-4 transition-colors ${
+                                    awardMode === 'split_line' ? 'cursor-pointer hover:bg-[#ffffff]' : ''
                                   } ${
                                     isPickedInSplit || isPickedInPkg ? 'bg-[#eef7f2]/55' : ''
                                   }`}
@@ -886,7 +886,7 @@ export function PurchaseWorkspace({
                       })}
 
                       {/* Package Total Row */}
-                      <tr className="bg-[#f5f4ed]">
+                      <tr className="bg-[#f7f7f7]">
                         <td className="p-4">
                           <div className="text-[12px] font-semibold text-[#5e5d59]">
                             Package total
@@ -896,7 +896,7 @@ export function PurchaseWorkspace({
                           const isBest = bestOverallQuote?.id === q.id;
                           const isSelectedPkg = awardMode === 'package' && pkgWinnerQuoteId === q.id;
                           return (
-                            <td key={q.id} className="border-l border-[#dedcd1] p-4">
+                            <td key={q.id} className="border-l border-[#e5e5e5] p-4">
                               <div className="tabular-nums text-[19px] font-semibold text-[#141413]">
                                 {formatCurrency(q.total_amount)}
                               </div>
@@ -928,7 +928,7 @@ export function PurchaseWorkspace({
 
               {/* Select Vendor Bar + Out-of-Scope PO Boundary */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#dedcd1] bg-white p-6 lg:col-span-7">
+                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#e5e5e5] bg-white p-6 lg:col-span-7">
                   <div>
                     <div className="text-[12px] font-medium text-[#5e5d59]">
                       Finalize selection ({awardMode === 'package' ? 'per package' : 'split per line'})
@@ -959,7 +959,7 @@ export function PurchaseWorkspace({
                 </div>
 
                 {/* Dashed Box: PO Software (Outside this scope) */}
-                <div className="rounded-2xl border-2 border-dashed border-[#c2c0b6] bg-[#faf9f5] p-6 lg:col-span-5">
+                <div className="rounded-2xl border-2 border-dashed border-[#c2c0b6] bg-[#ffffff] p-6 lg:col-span-5">
                   <div className="flex items-center justify-between">
                     <span className="text-[12px] font-semibold text-[#5e5d59]">
                       PO software · Outside this scope
@@ -1012,7 +1012,7 @@ export function PurchaseWorkspace({
               </div>
             </div>
           ) : (
-            <div className="rounded-2xl border border-[#dedcd1] bg-white p-10 text-center">
+            <div className="rounded-2xl border border-[#e5e5e5] bg-white p-10 text-center">
               <p className="text-[15px] text-[#5e5d59]">
                 No vendor quotes saved yet for <strong className="text-[#141413]">{activeRfq.rfq_code}</strong>.
               </p>
@@ -1033,7 +1033,7 @@ export function PurchaseWorkspace({
           )}
         </div>
       ) : (
-        <div className="rounded-2xl border border-[#dedcd1] bg-[#f5f4ed] p-10 text-center text-[#5e5d59]">
+        <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-10 text-center text-[#5e5d59]">
           No RFQs issued for this project yet. Click <strong>Create RFQ</strong> above.
         </div>
       )}

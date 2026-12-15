@@ -112,17 +112,13 @@ export function WorkflowOverview({
       {/* Anthropic-inspired Sans -> Serif Editorial Hero */}
       <section className="pt-6 md:pt-10">
         <div className="max-w-4xl">
-          <div className="mb-5 flex flex-wrap items-center gap-3">
-            <span className="inline-flex items-center gap-2 rounded-full border border-[#dedcd1] bg-[#f5f4ed] px-3.5 py-1 text-[13px] font-medium text-[#30302e]">
+          {project && (
+            <div className="mb-4 flex items-center gap-2 text-[13px] text-[#6a6a6a]">
               <span className="h-1.5 w-1.5 rounded-full bg-[#ff385c]" />
-              Interior Procurement · Scope v1.0
-            </span>
-            {project && (
-              <span className="text-[13px] text-[#5e5d59]">
-                Active project: <span className="font-medium text-[#141413]">{project.name}</span>
-              </span>
-            )}
-          </div>
+              <span>Active project:</span>
+              <span className="font-medium text-[#1d1d1f]">{project.name}</span>
+            </div>
+          )}
 
           <motion.h1
             initial={{ opacity: 0, y: 10 }}
@@ -145,7 +141,7 @@ export function WorkflowOverview({
             className="mt-5 max-w-2xl text-[17px] leading-[1.5] text-[#5e5d59]"
           >
             Manage every Bill of Quantities from initial intake and{' '}
-            <code className="font-mono-index rounded bg-[#e8e6dc] px-1.5 py-0.5 text-[13px] text-[#30302e]">
+            <code className="font-mono-index rounded bg-[#f0f0f0] px-1.5 py-0.5 text-[13px] text-[#30302e]">
               .xlsx
             </code>{' '}
             row validation through multi-channel RFQ dispatch, side-by-side quote comparison, and item-wise rate history.
@@ -166,7 +162,7 @@ export function WorkflowOverview({
             </button>
             <button
               onClick={() => onNavigate('purchase')}
-              className="pressable inline-flex h-11 items-center gap-2 rounded-full border border-[#dedcd1] bg-[#f5f4ed] px-5 text-[15px] font-medium text-[#141413] hover:bg-[#e8e6dc]"
+              className="pressable inline-flex h-11 items-center gap-2 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-5 text-[15px] font-medium text-[#141413] hover:bg-[#f0f0f0]"
             >
               Compare Vendor Quotes
               <ArrowUpRight className="h-4 w-4 text-[#5e5d59]" />
@@ -175,7 +171,7 @@ export function WorkflowOverview({
         </div>
 
         {/* Hairline Ruled Live Telemetry Bar */}
-        <div className="mt-12 grid grid-cols-2 border-y border-[#dedcd1] sm:grid-cols-3 lg:grid-cols-6">
+        <div className="mt-12 grid grid-cols-2 border-y border-[#e5e5e5] sm:grid-cols-3 lg:grid-cols-6">
           {[
             { label: 'Team & vendors', value: `${users.length}`, sub: 'Onboarded profiles', tab: 'admin' as WorkspaceTab },
             { label: 'BOQ line items', value: `${boqCount}`, sub: errorCount ? `${errorCount} errors flagged` : 'All validated / ready', tab: 'boq' as WorkspaceTab },
@@ -187,7 +183,7 @@ export function WorkflowOverview({
             <button
               key={stat.label}
               onClick={() => onNavigate(stat.tab)}
-              className={`pressable group border-[#dedcd1] p-5 text-left transition-colors hover:bg-[#f5f4ed] ${
+              className={`pressable group border-[#e5e5e5] p-5 text-left transition-colors hover:bg-[#f7f7f7] ${
                 idx !== 0 ? 'lg:border-l' : ''
               } ${idx % 2 === 1 ? 'border-l sm:border-l' : ''} ${idx >= 2 ? 'border-t lg:border-t-0' : ''}`}
             >
@@ -208,7 +204,7 @@ export function WorkflowOverview({
 
       {/* Interactive 6-Lane Architecture Map */}
       <section>
-        <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-[#dedcd1] pb-4">
+        <div className="mb-6 flex flex-wrap items-end justify-between gap-4 border-b border-[#e5e5e5] pb-4">
           <div>
             <div className="text-[13px] font-medium text-[#5e5d59]">
               Interactive process map
@@ -238,7 +234,7 @@ export function WorkflowOverview({
           </div>
         </div>
 
-        <div className="architectural-grid overflow-hidden rounded-2xl border border-[#dedcd1] bg-[#faf9f5]">
+        <div className="divide-y divide-[#ebebeb] border-t border-b border-[#ebebeb] bg-white">
           {lanes.map((lane, laneIdx) => (
             <motion.div
               key={lane.lane}
@@ -246,9 +242,7 @@ export function WorkflowOverview({
               initial="hidden"
               animate="visible"
               variants={fadeUp}
-              className={`grid grid-cols-1 gap-4 p-5 md:grid-cols-12 md:items-center ${
-                laneIdx !== lanes.length - 1 ? 'border-b border-[#dedcd1]' : ''
-              }`}
+              className="grid grid-cols-1 gap-4 py-5 md:grid-cols-12 md:items-center"
             >
               <div className="md:col-span-3">
                 <div className="text-[13px] font-semibold text-[#141413]">
@@ -265,7 +259,7 @@ export function WorkflowOverview({
                     people: 'border-[#c2c0b6] bg-white text-[#141413] hover:border-[#141413]',
                     software: 'border-[#0066cc]/30 bg-[#f0f6fc] text-[#141413] hover:border-[#0066cc]',
                     decision: 'border-[#d97706]/45 bg-[#fef9ec] text-[#7c4606] hover:border-[#a15c07]',
-                    external: 'border-dashed border-[#87867f] bg-[#f5f4ed]/70 text-[#5e5d59]',
+                    external: 'border-dashed border-[#87867f] bg-[#f7f7f7]/70 text-[#5e5d59]',
                   };
                   return (
                     <div key={node.title} className="flex items-center gap-3">
@@ -296,7 +290,7 @@ export function WorkflowOverview({
       </section>
 
       {/* Dark Contrast Band (Anthropic / Apple alternating surface rhythm) */}
-      <section className="-mx-4 rounded-2xl bg-[#141413] px-6 py-12 text-[#faf9f5] sm:mx-0 sm:px-10">
+      <section className="-mx-4 rounded-2xl bg-[#141413] px-6 py-12 text-[#ffffff] sm:mx-0 sm:px-10">
         <div className="mb-8 flex flex-wrap items-end justify-between gap-4 border-b border-[#3d3d3a] pb-6">
           <div>
             <div className="text-[13px] font-medium text-[#b0aea5]">
@@ -308,7 +302,7 @@ export function WorkflowOverview({
           </div>
           <button
             onClick={() => onNavigate('boq')}
-            className="pressable inline-flex items-center gap-2 rounded-full bg-[#faf9f5] px-5 py-2 text-[14px] font-medium text-[#141413] hover:bg-[#e8e6dc]"
+            className="pressable inline-flex items-center gap-2 rounded-full bg-[#ffffff] px-5 py-2 text-[14px] font-medium text-[#141413] hover:bg-[#f0f0f0]"
           >
             Try All 3 BOQ Routes
             <ArrowRight className="h-4 w-4" />
@@ -386,7 +380,7 @@ export function WorkflowOverview({
       </section>
 
       {/* Subtle Footer Verification Callout */}
-      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#dedcd1] pt-6 text-[13px] text-[#5e5d59]">
+      <div className="flex flex-wrap items-center justify-between gap-4 border-t border-[#e5e5e5] pt-6 text-[13px] text-[#5e5d59]">
         <div className="flex items-center gap-2">
           <Users className="h-4 w-4 text-[#87867f]" />
           <span>Switch projects or onboard team members in Admin</span>
