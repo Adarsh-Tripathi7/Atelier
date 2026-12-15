@@ -114,6 +114,8 @@ interface LocalDbState {
   client_portals: ClientPortal[];
   audit_logs: AuditLog[];
   users: User[];
+  passwords: Record<string, string>;
+  reset_codes: Record<string, { code: string; expires_at: number }>;
   projects: Project[];
   packages: Package[];
   boq_items: BoqItem[];
@@ -314,11 +316,18 @@ function seedState(): LocalDbState {
     { id: 'aud-1', org_id: 'org-meridian', actor_name: 'Meera Nair', action: 'org_created', details: 'Initialized Multi-Client Studio subscription and Client Portals.', created_at: '2026-11-10T09:00:00Z' },
   ];
 
+  const passwords: Record<string, string> = {};
+  users.forEach((u) => {
+    if (u.role !== 'Vendor') passwords[u.email.toLowerCase()] = 'atelier2026';
+  });
+
   return {
     organizations,
     client_portals,
     audit_logs,
     users,
+    passwords,
+    reset_codes: {},
     projects,
     packages,
     boq_items,
@@ -408,10 +417,15 @@ export function localSignup(payload: {
   org_name: string;
   admin_name: string;
   email: string;
+  password?: string;
   plan_id: string;
   portal_mode: PortalMode;
 }): { user: User; bootstrap: BootstrapPayload } {
   const state = loadState();
+  const normalizedEmail = payload.email.trim().toLowerCase();
+  if (state.users.some((u) => u.email.toLowerCase() === normalizedEmail)) {
+    throw new Error('An account with this email already exists. Please sign in.');
+  }
   const oid = uid('org');
   const plan = getPlanSpec(payload.plan_id);
   const effectiveMode: PortalMode = !plan.limits.multi_client_portal ? 'single_client' : payload.portal_mode;
@@ -437,7 +451,7 @@ export function localSignup(payload: {
     id: adminId,
     org_id: oid,
     name: payload.admin_name.trim(),
-    email: payload.email.trim(),
+    email: normalizedEmail,
     role: 'Admin',
     specialty: 'Workspace Owner',
     company: payload.org_name.trim(),
@@ -445,6 +459,8 @@ export function localSignup(payload: {
     created_at: created,
   };
   state.users.push(adminUser);
+  if (!state.passwords) state.passwords = {};
+  state.passwords[normalizedEmail] = payload.password || 'atelier2026';
 
   const pid = uid('proj');
   state.projects.push({
@@ -467,14 +483,86 @@ export function localSignup(payload: {
 
 export function localLogin(email: string, password: string): { user: User; bootstrap: BootstrapPayload } {
   const state = loadState();
-  const found = state.users.find((u) => u.email.toLowerCase() === email.trim().toLowerCase());
+  const normalized = email.trim().toLowerCase();
+  const found = state.users.find((u) => u.email.toLowerCase() === normalized);
   if (!found || found.role === 'Vendor') {
     throw new Error('Invalid email or password.');
   }
-  if (password !== 'atelier2026' && password.length < 4) {
+  const storedPw = state.passwords?.[normalized] ?? 'atelier2026';
+  if (password !== storedPw) {
     throw new Error('Invalid email or password.');
   }
   return { user: found, bootstrap: localBootstrap(found.org_id) };
+}
+
+export function localForgotPassword(email: string): { sent: boolean; mode: string; reset_token: string; preview_code: string } {
+  const state = loadState();
+  const normalized = email.trim().toLowerCase();
+  const found = state.users.find((u) => u.email.toLowerCase() === normalized && u.role !== 'Vendor');
+  if (!found) {
+    throw new Error('No workspace account found with that email address.');
+  }
+  const code = String(Math.floor(100000 + Math.random() * 900000));
+  if (!state.reset_codes) state.reset_codes = {};
+  state.reset_codes[normalized] = { code, expires_at: Date.now() + 15 * 60 * 1000 };
+  saveState(state);
+  return {
+    sent: true,
+    mode: 'preview_code',
+    reset_token: btoa(JSON.stringify({ email: normalized, code })),
+    preview_code: code,
+  };
+}
+
+export function localResetPassword(
+  email: string,
+  code: string,
+  newPassword: string,
+): { user: User; bootstrap: BootstrapPayload } {
+  const state = loadState();
+  const normalized = email.trim().toLowerCase();
+  const entry = state.reset_codes?.[normalized];
+  if (!entry || entry.expires_at < Date.now()) {
+    throw new Error('Verification code expired or invalid. Request a new code.');
+  }
+  if (entry.code !== code.trim()) {
+    throw new Error('Invalid 6-digit verification code.');
+  }
+  if (newPassword.length < 6) {
+    throw new Error('Password must be at least 6 characters.');
+  }
+  const found = state.users.find((u) => u.email.toLowerCase() === normalized);
+  if (!found) throw new Error('Account not found.');
+
+  if (!state.passwords) state.passwords = {};
+  state.passwords[normalized] = newPassword;
+  delete state.reset_codes[normalized];
+  addAudit(state, found.org_id || 'org-meridian', found.name, 'password_reset', 'Password updated via reset flow.');
+  saveState(state);
+  return { user: found, bootstrap: localBootstrap(found.org_id) };
+}
+
+export function localGoogleSignIn(payload: {
+  email: string;
+  name: string;
+  org_name?: string;
+  plan_id?: string;
+  portal_mode?: PortalMode;
+}): { user: User; bootstrap: BootstrapPayload } {
+  const state = loadState();
+  const normalized = payload.email.trim().toLowerCase();
+  const existing = state.users.find((u) => u.email.toLowerCase() === normalized && u.role !== 'Vendor');
+  if (existing) {
+    return { user: existing, bootstrap: localBootstrap(existing.org_id) };
+  }
+  return localSignup({
+    org_name: payload.org_name?.trim() || `${payload.name.split(' ')[0]}'s Interior Studio`,
+    admin_name: payload.name.trim(),
+    email: normalized,
+    password: uid('gauth'),
+    plan_id: payload.plan_id || 'multi_studio',
+    portal_mode: payload.portal_mode || 'multi_client',
+  });
 }
 
 export function localGetIsolatedClientPortal(slug: string, token: string): IsolatedClientPayload {

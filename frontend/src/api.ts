@@ -22,10 +22,13 @@ import {
   localDownloadBoqTemplate,
   localDownloadRfqExcel,
   localFetchPriceHistory,
+  localForgotPassword,
   localGetIsolatedClientPortal,
   localGetIsolatedVendorPortal,
   localGetProject,
+  localGoogleSignIn,
   localLogin,
+  localResetPassword,
   localRevalidateBoq,
   localSelectVendors,
   localSignup,
@@ -121,6 +124,62 @@ export async function loginWorkspace(
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ email, password }),
+  });
+  return handleJson<{ token: string; user: User; bootstrap: BootstrapPayload }>(res);
+}
+
+export async function forgotPassword(
+  email: string,
+): Promise<{ sent: boolean; mode: string; reset_token: string; preview_code?: string }> {
+  if (!(await isBackendAvailable())) {
+    return localForgotPassword(email);
+  }
+  const res = await fetch(`${BASE}/auth/forgot-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email }),
+  });
+  return handleJson(res);
+}
+
+export async function resetPassword(payload: {
+  email: string;
+  reset_token: string;
+  code: string;
+  new_password: string;
+}): Promise<{ user: User; bootstrap: BootstrapPayload; token?: string }> {
+  if (!(await isBackendAvailable())) {
+    return localResetPassword(payload.email, payload.code, payload.new_password);
+  }
+  const res = await fetch(`${BASE}/auth/reset-password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleJson<{ token: string; user: User; bootstrap: BootstrapPayload }>(res);
+}
+
+export async function googleSignIn(payload: {
+  id_token?: string;
+  email?: string;
+  name?: string;
+  org_name?: string;
+  plan_id?: string;
+  portal_mode?: PortalMode;
+}): Promise<{ user: User; bootstrap: BootstrapPayload; token?: string }> {
+  if (!(await isBackendAvailable())) {
+    return localGoogleSignIn({
+      email: payload.email || '',
+      name: payload.name || '',
+      org_name: payload.org_name,
+      plan_id: payload.plan_id,
+      portal_mode: payload.portal_mode,
+    });
+  }
+  const res = await fetch(`${BASE}/auth/google`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   });
   return handleJson<{ token: string; user: User; bootstrap: BootstrapPayload }>(res);
 }

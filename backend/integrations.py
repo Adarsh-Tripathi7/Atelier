@@ -1,6 +1,7 @@
 import base64
 import json
 import os
+import urllib.parse
 import urllib.request
 from typing import Any, Dict, List, Optional
 
@@ -166,3 +167,45 @@ def gemini_extract_boq(filename: str, content_bytes: bytes) -> Dict[str, Any]:
     except Exception:
         validated, errors = ai_draft_boq_from_file(filename, content_bytes)
         return {"engine": "local_parser_fallback", "validated": validated, "errors": errors}
+
+
+def send_password_reset_email(to_email: str, user_name: str, reset_code: str) -> Dict[str, Any]:
+    api_key = os.environ.get("RESEND_API_KEY", "").strip()
+    from_email = os.environ.get("ATELIER_FROM_EMAIL", "auth@ateliermeridian.in")
+    if not api_key:
+        return {"delivered": False, "mode": "preview_code"}
+
+    payload = {
+        "from": from_email,
+        "to": [to_email],
+        "subject": f"Reset your Atelier RFQ password — Code {reset_code}",
+        "html": (
+            f"<p>Hello {user_name},</p>"
+            f"<p>Use this 6-digit verification code to reset your Atelier RFQ password:</p>"
+            f"<h2 style='letter-spacing:4px'>{reset_code}</h2>"
+            "<p>This code expires in 15 minutes.</p>"
+        ),
+    }
+    req = urllib.request.Request(
+        "https://api.resend.com/emails",
+        data=json.dumps(payload).encode("utf-8"),
+        headers={"Authorization": f"Bearer {api_key}", "Content-Type": "application/json"},
+        method="POST",
+    )
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        data = json.loads(resp.read().decode("utf-8"))
+        return {"delivered": True, "mode": "resend_api", "provider_id": data.get("id")}
+
+
+def verify_google_id_token(id_token: str) -> Dict[str, Any]:
+    """Verify a Google Identity Services JWT against Google's tokeninfo endpoint."""
+    url = f"https://oauth2.googleapis.com/tokeninfo?id_token={urllib.parse.quote(id_token)}" if hasattr(urllib, "parse") else f"https://oauth2.googleapis.com/tokeninfo?id_token={id_token}"
+    req = urllib.request.Request(url, method="GET")
+    with urllib.request.urlopen(req, timeout=10) as resp:
+        info = json.loads(resp.read().decode("utf-8"))
+    if not info.get("email"):
+        raise ValueError("Google token did not contain an email address.")
+    expected_aud = os.environ.get("GOOGLE_CLIENT_ID", "").strip()
+    if expected_aud and info.get("aud") != expected_aud:
+        raise ValueError("Google token audience mismatch.")
+    return {"email": info["email"], "name": info.get("name") or info["email"].split("@")[0]}

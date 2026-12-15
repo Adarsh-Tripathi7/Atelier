@@ -20,7 +20,13 @@ from boq_engine import (
     validate_rows,
 )
 from db import get_conn, init_db, row_to_dict, rows_to_dicts
-from integrations import gemini_extract_boq, send_rfq_email, send_rfq_whatsapp
+from integrations import (
+    gemini_extract_boq,
+    send_password_reset_email,
+    send_rfq_email,
+    send_rfq_whatsapp,
+    verify_google_id_token,
+)
 
 app = FastAPI(title="Atelier RFQ SaaS API", version="2.0.0")
 
@@ -63,6 +69,26 @@ class SignupPayload(BaseModel):
 class LoginPayload(BaseModel):
     email: str
     password: str
+
+
+class ForgotPasswordPayload(BaseModel):
+    email: str
+
+
+class ResetPasswordPayload(BaseModel):
+    email: str
+    reset_token: str
+    code: str
+    new_password: str
+
+
+class GoogleAuthPayload(BaseModel):
+    id_token: str = ""
+    email: str = ""
+    name: str = ""
+    org_name: str = ""
+    plan_id: str = "multi_studio"
+    portal_mode: str = "multi_client"
 
 
 class SubscriptionUpdate(BaseModel):
@@ -373,6 +399,85 @@ def login(payload: LoginPayload) -> Dict[str, Any]:
     token = create_token({"user_id": u["id"], "org_id": u["org_id"], "role": u["role"], "email": u["email"]})
     u.pop("password_hash", None)
     return {"token": token, "user": u, "bootstrap": _bootstrap_for_org(org_id=u["org_id"])}
+
+
+@app.post("/api/auth/forgot-password")
+def forgot_password(payload: ForgotPasswordPayload) -> Dict[str, Any]:
+    conn = get_conn()
+    user = conn.execute("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", (payload.email.strip(),)).fetchone()
+    conn.close()
+    if not user:
+        raise HTTPException(status_code=404, detail="No account found with that email address.")
+    u = row_to_dict(user)
+    import secrets
+    code = f"{secrets.randbelow(900000) + 100000}"
+    reset_token = create_token({"purpose": "password_reset", "user_id": u["id"], "email": u["email"], "code": code}, ttl_seconds=900)
+    delivery = send_password_reset_email(u["email"], u["name"], code)
+    resp: Dict[str, Any] = {"sent": True, "mode": delivery["mode"], "reset_token": reset_token}
+    if not delivery.get("delivered"):
+        resp["preview_code"] = code
+    return resp
+
+
+@app.post("/api/auth/reset-password")
+def reset_password(payload: ResetPasswordPayload) -> Dict[str, Any]:
+    data = verify_token(payload.reset_token)
+    if not data or data.get("purpose") != "password_reset":
+        raise HTTPException(status_code=400, detail="Reset token expired or invalid.")
+    if data.get("email", "").lower() != payload.email.strip().lower() or data.get("code") != payload.code.strip():
+        raise HTTPException(status_code=400, detail="Invalid 6-digit verification code.")
+    if len(payload.new_password) < 6:
+        raise HTTPException(status_code=400, detail="New password must be at least 6 characters.")
+
+    conn = get_conn()
+    new_hash = hash_password(payload.new_password)
+    conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (new_hash, data["user_id"]))
+    user = row_to_dict(conn.execute("SELECT * FROM users WHERE id = ?", (data["user_id"],)).fetchone())
+    _log_audit(conn, user["org_id"], user["name"], "password_reset", "Password updated via verification code.")
+    conn.commit()
+    conn.close()
+
+    token = create_token({"user_id": user["id"], "org_id": user["org_id"], "role": user["role"], "email": user["email"]})
+    user.pop("password_hash", None)
+    return {"token": token, "user": user, "bootstrap": _bootstrap_for_org(org_id=user["org_id"])}
+
+
+@app.post("/api/auth/google")
+def google_auth(payload: GoogleAuthPayload) -> Dict[str, Any]:
+    if payload.id_token.strip():
+        try:
+            info = verify_google_id_token(payload.id_token.strip())
+            email = info["email"].strip().lower()
+            name = info["name"].strip()
+        except Exception as exc:
+            raise HTTPException(status_code=401, detail=f"Google verification failed: {exc}")
+    elif payload.email.strip():
+        email = payload.email.strip().lower()
+        name = (payload.name or email.split("@")[0]).strip()
+    else:
+        raise HTTPException(status_code=400, detail="Provide Google id_token or email.")
+
+    conn = get_conn()
+    existing = conn.execute("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", (email,)).fetchone()
+    if existing:
+        u = row_to_dict(existing)
+        conn.close()
+        token = create_token({"user_id": u["id"], "org_id": u["org_id"], "role": u["role"], "email": u["email"]})
+        u.pop("password_hash", None)
+        return {"token": token, "user": u, "bootstrap": _bootstrap_for_org(org_id=u["org_id"])}
+
+    conn.close()
+    # Auto-provision a new subscriber workspace for first-time Google sign-in
+    return signup(
+        SignupPayload(
+            org_name=payload.org_name or f"{name.split()[0]}'s Interior Studio",
+            admin_name=name,
+            email=email,
+            password=uuid.uuid4().hex,
+            plan_id=payload.plan_id,
+            portal_mode=payload.portal_mode,
+        )
+    )
 
 
 @app.put("/api/orgs/{org_id}/subscription")
