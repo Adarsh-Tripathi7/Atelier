@@ -81,7 +81,7 @@ export function HeaderDropdown({
                   className={`flex w-full items-center justify-between gap-3 rounded-xl px-3 py-2 text-left text-[13px] transition-colors ${
                     selected
                       ? 'bg-[#f9f4f2] font-semibold text-[#1d1d1f]'
-                      : 'text-[#3a3a3c] hover:bg-[#fdfbfa]'
+                      : 'text-[#3a3a3c] hover:bg-[#faebd7]'
                   }`}
                 >
                   <div className="min-w-0">

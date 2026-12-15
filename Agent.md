@@ -118,7 +118,42 @@ When building the website, the UI and data model should center around these core
 
 ---
 
-## 5. Implemented Website Architecture
-- **Backend (`backend/`):** Python 3.13 + FastAPI + SQLite (`rfq_system.db`) + `openpyxl` for real `.xlsx` template generation/parsing, BOQ row validation (`quantity`, `unit`, `package`), AI-assisted BOQ brief extraction, quote versioning, and automatic item-wise price history updates.
-- **Frontend (`frontend/`):** TypeScript + React + Vite + Tailwind CSS v4 + Framer Motion, styled around `DESIGN-anthropic.md`, `DESIGN-apple.md`, and `DESIGN-airbnb.md` (warm ivory `#faf9f5` canvas, oat `#f5f4ed` cards, hairline rules, Sans + Serif + Mono typography, Rausch `#ff385c` primary CTA, tactile micro-press animations, and alternating near-black `#141413` contrast bands).
-- **Local Dev URLs:** Backend `http://127.0.0.1:8000` (proxied at `/api`), Frontend `http://127.0.0.1:5173`.
+## 5. Implemented Website Architecture (Current State)
+- **Backend (`backend/`):** Python 3.13 + FastAPI + SQLite (`rfq_system.db`) + `openpyxl` (`main.py`, `db.py`, `boq_engine.py`, `auth.py`, `billing.py`, `integrations.py`). Supports real `.xlsx` template generation/parsing, BOQ validation (`quantity`, `unit`, `package`), AI BOQ extraction (deterministic parser + optional Gemini API via `GEMINI_API_KEY`), one-click RFQ `.xlsx` export & auto-capture (Resend/WhatsApp Cloud API adapters or client `mailto:` / `wa.me` fallback), scrypt password hashing + HMAC tokens, forgot/reset password codes, Google Identity Services verification, and multi-tenant + single-client billing/portals.
+- **Frontend (`frontend/`):** TypeScript + React 19 + Vite 8 + Tailwind CSS v4 + Framer Motion (`Plus Jakarta Sans`, `Fraunces`, `IBM Plex Mono`), with **dual execution mode**: automatically uses `/api` FastAPI when running locally, and transparently falls back to the standalone **SheetJS + `localStorage` browser engine** (`frontend/src/localEngine.ts`) when hosted statically on GitHub Pages.
+- **Visual System & Theme (`frontend/src/index.css` & `frontend/src/theme.tsx`):**
+  - **Light mode:** `AntiqueWhite` (`#faebd7`) canvas, pure `#ffffff` elevated cards, `#f5e6d3` parchment accents, hairline borders, Rausch (`#ff385c`) CTA, Apple-inspired pill controls & tactile press interactions.
+  - **Dark mode:** Deep obsidian (`#111112`) canvas, `#1c1c1e` cards, `#232326` secondary containers, warm gold `#fde68a` Moon / `#1d1d1f` Sun toggle (`ThemeToggle.tsx`), crisp `#f5f5f7` primary text, `#2997ff` links, and dark semantic status badges.
+  - **Brand Identity:** Custom geometric `AtelierLogo.tsx` (architectural drafting A-monogram) + custom `favicon.svg` in browser tab.
+
+---
+
+## 6. SaaS Multi-Tenancy, Portals & Auth Design
+- **Authentication (`AuthGate.tsx`):**
+  - Standard entry (`/`): Sign In with email/password, Create Account (Studio / Single-Client org provisioning + password strength meter), Google Sign-In (`VITE_GOOGLE_CLIENT_ID` live OAuth or preview modal), Forgot/Reset Password (6-digit code), and isolated sandbox preview buttons (Multi-Client Agency vs. Single-Client Workspace).
+  - **Strict Tenant & Role Isolation (`App.tsx`):**
+    - Regular logins see ONLY their own organization (`mode: 'tenant'`), scoped navigation by role (`Admin`, `Design & Techno-Commercial`, `Purchase`, `Client`), and never see the internal `Vendor Simulator` tab or other subscriber studios.
+    - Super-admin org-switcher view is hidden behind `?founder=1`.
+  - **Isolated Client Portal (`?portal=<slug>&token=<token>`):** Dedicated client-facing page showing project summary, quote comparison (respecting `show_vendor_names` anonymization and `show_unit_rates` toggles), and client commercial sign-off approval without exposing agency navigation.
+  - **Isolated Vendor Magic Link (`?vendor_token=<token>`):** Dedicated vendor quote portal locked strictly to one RFQ code and that vendor's own revision history (competitor bids never exposed).
+- **Seeded Demo Accounts (password: `atelier2026`):**
+  - Multi-Client Agency (`org-meridian` — *Atelier Meridian Studio*): `meera@ateliermeridian.in` (Admin), `aarav@ateliermeridian.in` (Design), `vikram@ateliermeridian.in` (Purchase), `rohan@meridianhospitality.in` (Client)
+  - Single-Client Workspace (`org-kora` — *Kora Hospitality*): `ananya@korahospitality.in` (Admin)
+
+---
+
+## 7. Deployment, Verification & Resuming in a New Session
+- **GitHub Repo & Live Site:**
+  - Repo: `https://github.com/Adarsh-Tripathi7/Atelier.git` (`main` branch)
+  - GitHub Pages (built to `docs/` with `.nojekyll` & Vite `base: './'`): `https://adarsh-tripathi7.github.io/Atelier/`
+- **Local Startup Commands (after restarting laptop):**
+  - Backend: `cd backend ; .\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8000 --reload`
+  - Frontend: `cd frontend ; npm run dev -- --host 127.0.0.1 --port 5173`
+- **Production Build & GitHub Pages Sync:**
+  - `cd frontend ; npm run build` -> copy `frontend/dist` to `docs/` -> ensure `docs/.nojekyll` exists -> commit & `git push origin main`.
+- **How to Continue Next Session:**
+  1. Reopen this Antigravity conversation from conversation history **OR** start a new chat in `c:\Users\Ashish Tripathi\Desktop\DESIGN` and tell the agent: **`"Read @Agent.md and continue from where we left off."`**
+  2. Next optional enhancements you can tackle anytime:
+     - Configure live `.env` keys (`RESEND_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `GEMINI_API_KEY`, `VITE_GOOGLE_CLIENT_ID`) and deploy `backend/` to Render/Railway/Fly.io so live production runs on PostgreSQL/SQLite instead of browser `localStorage`.
+     - Enable Chrome remote debugging (`chrome://inspect/#remote-debugging`) if you want automated Chrome DevTools visual inspection on future UI changes.
+

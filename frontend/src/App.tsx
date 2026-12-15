@@ -337,7 +337,7 @@ export function App() {
       );
     }
     return (
-      <div className="min-h-screen bg-[#ffffff] text-[#141413]">
+      <div className="min-h-screen bg-[#faebd7] text-[#141413]">
         <header className="frosted-subnav sticky top-0 z-30 border-b border-[#e5e5e5]">
           <div className="mx-auto flex h-16 max-w-[1160px] items-center justify-between px-4 sm:px-8">
             <div className="flex items-center gap-3">
@@ -392,7 +392,7 @@ export function App() {
       );
     }
     return (
-      <div className="min-h-screen bg-[#ffffff] text-[#141413]">
+      <div className="min-h-screen bg-[#faebd7] text-[#141413]">
         <header className="frosted-subnav sticky top-0 z-30 border-b border-[#e5e5e5]">
           <div className="mx-auto flex h-16 max-w-[1160px] items-center justify-between px-4 sm:px-8">
             <div className="flex items-center gap-3">
@@ -461,8 +461,8 @@ export function App() {
     null;
 
   return (
-    <div className="flex min-h-screen flex-col bg-[#fdfbfa] text-[#1d1d1f]">
-      {/* Unified Clean Coral-White Gallery Header */}
+    <div className="flex min-h-screen flex-col bg-[#faebd7] text-[#1d1d1f]">
+      {/* Unified Clean Antique-White Header */}
       <header className="frosted-subnav sticky top-0 z-30 border-b border-[#ede6e3]">
         {/* Row 1: Brand, Org/Project Switcher & User Session */}
         <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-8">
