@@ -852,7 +852,7 @@ export function PurchaseWorkspace({
                                     }
                                   }}
                                   className={`border-l border-[#e5e5e5] p-4 transition-colors ${
-                                    awardMode === 'split_line' ? 'cursor-pointer hover:bg-[#ffffff]' : ''
+                                    awardMode === 'split_line' ? 'cursor-pointer hover:bg-[#f7f7f7] dark:hover:bg-[#26262a]' : ''
                                   } ${
                                     isPickedInSplit || isPickedInPkg ? 'bg-[#eef7f2]/55' : ''
                                   }`}

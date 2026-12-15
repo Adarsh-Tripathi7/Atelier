@@ -148,7 +148,7 @@ export function PriceHistoryView({ entries }: PriceHistoryViewProps) {
             </thead>
             <tbody>
               {filtered.map((entry) => (
-                <tr key={entry.id} className="border-b border-[#e5e5e5]/70 last:border-b-0 hover:bg-[#ffffff]">
+                <tr key={entry.id} className="border-b border-[#e5e5e5]/70 last:border-b-0 hover:bg-[#f7f7f7] dark:hover:bg-[#26262a]">
                   <td className="py-3 px-4 font-medium text-[#141413]">{entry.item_name}</td>
                   <td className="py-3 px-4 text-[#5e5d59]">{entry.package_name}</td>
                   <td className="tabular-nums py-3 px-4 font-semibold text-[#141413]">
