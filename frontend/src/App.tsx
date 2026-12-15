@@ -533,7 +533,10 @@ export function App() {
             <div className="hidden h-4 w-px bg-[#ede6e3] sm:block" />
 
             <div className="hidden items-center gap-2 text-[12.5px] text-[#1d1d1f] sm:inline-flex">
-              <span className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1d1d1f] text-[10px] font-semibold text-white dark:bg-[#f5f5f7] dark:text-[#111112]">
+              <span
+                style={undefined}
+                className="flex h-6 w-6 items-center justify-center rounded-full bg-[#1d1d1f] text-[10px] font-semibold text-white dark:bg-[#3a3a42] dark:text-[#f5f5f7]"
+              >
                 {session.user.avatar_initials}
               </span>
               <span className="font-medium">{session.user.name}</span>
