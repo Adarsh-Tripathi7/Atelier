@@ -485,7 +485,7 @@ export function PurchaseWorkspace({
             <button
               type="submit"
               disabled={creatingRfq || !selectedPkgIds.length || !selectedVendorIds.length}
-              className="pressable h-10 rounded-full bg-[#141413] px-6 text-[14px] font-medium text-[#ffffff] hover:bg-[#30302e] disabled:opacity-40"
+              className="pressable h-10 rounded-full bg-[#141413] px-6 text-[14px] font-medium text-[#ffffff] hover:bg-[#30302e] disabled:cursor-not-allowed disabled:opacity-55"
             >
               {creatingRfq ? 'Issuing RFQ...' : 'Issue RFQ & Generate Code'}
             </button>

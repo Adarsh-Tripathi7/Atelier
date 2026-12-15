@@ -575,7 +575,7 @@ export function BoqStudio({
                   type="button"
                   disabled={!excelFile || busy}
                   onClick={() => handleExcelUpload()}
-                  className="pressable inline-flex h-10 items-center gap-2 rounded-full bg-[#ff385c] px-6 text-[14px] font-medium text-white hover:bg-[#e00b41] disabled:bg-[#ffd1da]"
+                  className="pressable inline-flex h-10 items-center gap-2 rounded-full bg-[#ff385c] px-6 text-[14px] font-medium text-white hover:bg-[#e00b41] disabled:cursor-not-allowed disabled:bg-[#ead8d0] disabled:text-[#5c5048] dark:disabled:bg-[#3a2026] dark:disabled:text-[#cfa3ac]"
                 >
                   {busy ? 'Validating rows...' : 'Upload & Validate Rows'}
                 </button>
@@ -690,7 +690,7 @@ export function BoqStudio({
                   type="button"
                   disabled={busy || (!aiFile && !aiText.trim())}
                   onClick={handleAiUpload}
-                  className="pressable mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#141413] text-[14px] font-medium text-[#ffffff] hover:bg-[#30302e] disabled:opacity-40"
+                  className="pressable mt-4 inline-flex h-11 w-full items-center justify-center gap-2 rounded-full bg-[#141413] text-[14px] font-medium text-[#ffffff] hover:bg-[#30302e] disabled:cursor-not-allowed disabled:opacity-55"
                 >
                   <Sparkles className="h-4 w-4" />
                   {busy ? 'AI Drafting & Validating...' : 'Draft BOQ Lines & Validate'}
@@ -728,7 +728,7 @@ export function BoqStudio({
                 type="button"
                 disabled={busy || errorReport.length > 0}
                 onClick={handleCreatePackages}
-                className="pressable inline-flex h-10 items-center gap-2 rounded-full bg-[#ff385c] px-5 text-[13px] font-medium text-white hover:bg-[#e00b41] disabled:bg-[#ffd1da]"
+                className="pressable inline-flex h-10 items-center gap-2 rounded-full bg-[#ff385c] px-5 text-[13px] font-medium text-white hover:bg-[#e00b41] disabled:cursor-not-allowed disabled:bg-[#ead8d0] disabled:text-[#5c5048] dark:disabled:bg-[#3a2026] dark:disabled:text-[#cfa3ac]"
               >
                 <Layers className="h-4 w-4" />
                 Create Packages from Column

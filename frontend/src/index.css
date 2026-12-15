@@ -124,6 +124,20 @@ html.dark .surface-float {
     rgba(0, 0, 0, 0.45) 0 10px 30px 0;
 }
 
+/* Light-mode (AntiqueWhite) warm contrast & border tuning */
+:where(html:not(.dark)) .bg-\[\#f7f7f7\] { background-color: #fdf8f0; }
+:where(html:not(.dark)) .bg-\[\#f3ece9\],
+:where(html:not(.dark)) .bg-\[\#f0f0f0\] { background-color: #eedcc5; }
+:where(html:not(.dark)) .border-\[\#ede6e3\],
+:where(html:not(.dark)) .border-\[\#f3ece9\],
+:where(html:not(.dark)) .border-\[\#e5e5e5\] { border-color: #dfd0bc; }
+:where(html:not(.dark)) .divide-\[\#ede6e3\] > :not(:last-child),
+:where(html:not(.dark)) .divide-\[\#e5e5e5\] > :not(:last-child) { border-color: #dfd0bc; }
+:where(html:not(.dark)) .text-\[\#87867f\] { color: #635d54; }
+:where(html:not(.dark)) .text-\[\#b0aea5\]:not(.dark-band *) { color: #6d665c; }
+:where(html:not(.dark)) .text-\[\#d6ccc8\],
+:where(html:not(.dark)) .text-\[\#c2c0b6\] { color: #8c7f70; }
+
 /* Clean semantic Dark Mode mapping across all surfaces, borders, opacity modifiers, hovers, and ink colors */
 html.dark input,
 html.dark select,
