@@ -158,9 +158,12 @@ When building the website, the UI and data model should center around these core
   - Frontend: `cd frontend ; npm run dev -- --host 127.0.0.1 --port 5173`
 - **Production Build & GitHub Pages Sync:**
   - `cd frontend ; npm run build` -> copy `frontend/dist` to `docs/` -> ensure `docs/.nojekyll` exists -> commit & `git push origin main`.
+- **Cloud Backend Deployment (`render.yaml`, `backend/Dockerfile`, `ATELIER_DB_PATH`):**
+  1. **Deploy API:** Connect `Adarsh-Tripathi7/Atelier` on Render using [render.yaml](render.yaml) (or deploy `backend/Dockerfile` to Railway/Fly/Cloud Run). Persistent SQLite lives at `ATELIER_DB_PATH=/var/data/rfq_system.db`.
+  2. **Connect GitHub Pages to Live API:** Add GitHub repository variable `VITE_API_BASE_URL` = your deployed backend URL (e.g. `https://atelier-rfq-api.onrender.com`) in **Settings → Secrets and variables → Actions → Variables**, then re-run `Deploy Atelier RFQ to GitHub Pages` (`.github/workflows/deploy.yml`). You can also test immediately via `?api=https://your-api-url`.
 - **How to Continue Next Session:**
   1. Reopen this Antigravity conversation from conversation history **OR** start a new chat in `c:\Users\Ashish Tripathi\Desktop\DESIGN` and tell the agent: **`"Read @Agent.md and continue from where we left off."`**
   2. Next optional enhancements you can tackle anytime:
-     - Configure live `.env` keys (`RESEND_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `GEMINI_API_KEY`, `VITE_GOOGLE_CLIENT_ID`) and deploy `backend/` to Render/Railway/Fly.io so live production runs on PostgreSQL/SQLite instead of browser `localStorage`.
+     - Configure live `.env` keys (`RESEND_API_KEY`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_ID`, `GEMINI_API_KEY`, `STRIPE_SECRET_KEY`, `RAZORPAY_KEY_ID`, `VITE_GOOGLE_CLIENT_ID`).
      - Enable Chrome remote debugging (`chrome://inspect/#remote-debugging`) if you want automated Chrome DevTools visual inspection on future UI changes.
 

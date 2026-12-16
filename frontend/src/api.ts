@@ -51,18 +51,47 @@ import {
   resetLocalDemoData,
 } from './localEngine';
 
-const BASE = '/api';
+const API_OVERRIDE_KEY = 'atelier_custom_api_url';
+
+function resolveApiBase(): { base: string; isRemoteConfigured: boolean } {
+  if (typeof window !== 'undefined') {
+    const paramApi = new URLSearchParams(window.location.search).get('api');
+    if (paramApi !== null) {
+      const cleaned = paramApi.trim().replace(/\/+$/, '');
+      if (cleaned) {
+        localStorage.setItem(API_OVERRIDE_KEY, cleaned);
+      } else {
+        localStorage.removeItem(API_OVERRIDE_KEY);
+      }
+    }
+    const storedOverride = localStorage.getItem(API_OVERRIDE_KEY)?.trim().replace(/\/+$/, '');
+    if (storedOverride) {
+      return { base: `${storedOverride}/api`, isRemoteConfigured: true };
+    }
+  }
+  const envUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim().replace(/\/+$/, '');
+  if (envUrl) {
+    return { base: `${envUrl}/api`, isRemoteConfigured: true };
+  }
+  return { base: '/api', isRemoteConfigured: false };
+}
+
+const { base: BASE, isRemoteConfigured: HAS_REMOTE_API } = resolveApiBase();
 
 let detectedBackend: boolean | null = null;
 
 export async function isBackendAvailable(): Promise<boolean> {
   if (detectedBackend !== null) return detectedBackend;
-  if (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')) {
+  if (
+    !HAS_REMOTE_API &&
+    typeof window !== 'undefined' &&
+    window.location.hostname.endsWith('github.io')
+  ) {
     detectedBackend = false;
     return false;
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), 1100);
+  const timer = setTimeout(() => controller.abort(), HAS_REMOTE_API ? 4000 : 1100);
   try {
     const res = await fetch(`${BASE}/health`, { signal: controller.signal });
     const ct = res.headers.get('content-type') || '';

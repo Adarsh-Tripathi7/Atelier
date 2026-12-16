@@ -1,0 +1,36 @@
+services:
+  - type: web
+    name: atelier-rfq-api
+    runtime: python
+    rootDir: backend
+    plan: starter
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    disk:
+      name: atelier-rfq-data
+      mountPath: /var/data
+      sizeGB: 1
+    envVars:
+      - key: ATELIER_DB_PATH
+        value: /var/data/rfq_system.db
+      - key: ATELIER_AUTH_SECRET
+        generateValue: true
+      - key: ATELIER_UPI_ID
+        value: atelier.rfq@okaxis
+      - key: ATELIER_UPI_NAME
+        value: Atelier Procurement SaaS
+      - key: STRIPE_SECRET_KEY
+        sync: false
+      - key: RAZORPAY_KEY_ID
+        sync: false
+      - key: RAZORPAY_KEY_SECRET
+        sync: false
+      - key: RESEND_API_KEY
+        sync: false
+      - key: WHATSAPP_TOKEN
+        sync: false
+      - key: WHATSAPP_PHONE_ID
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
