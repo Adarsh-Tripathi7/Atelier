@@ -347,23 +347,23 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
           <div className="space-y-8 lg:col-span-6">
             <div>
               <h1 className="text-[36px] leading-[1.15] tracking-[-0.025em] text-[#141413] md:text-[42px]">
-                <span className="font-sans-ui font-bold">One procurement spine, </span>
+                <span className="font-sans-ui font-bold">Studio procurement, </span>
                 <span className="font-serif-editorial font-normal italic text-[#30302e]">
-                  built for interior studios and their clients.
+                  simplified for design teams and their clients.
                 </span>
               </h1>
               <p className="mt-4 text-[15px] leading-relaxed text-[#5e5d59]">
-                Sign in with Google or email & password, or start a new Multi-Client Studio or Single-Client subscription. Every workspace is strictly isolated to its own projects, RFQs, and rate history.
+                Sign in with Google or email, or open a trial workspace for your studio or single client project. Every workspace stays strictly private to its own BOQs, RFQs, and rate history.
               </p>
             </div>
 
             <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6">
               <div className="flex items-center gap-2 text-[13px] font-semibold text-[#141413]">
                 <Sparkles className="h-4 w-4 text-[#ff385c]" />
-                Interactive Sandbox Preview
+                Instant Demo Access
               </div>
               <p className="mt-1 text-[12px] text-[#5e5d59]">
-                Explore an isolated workspace (each workspace sees only its own data):
+                Explore a pre-loaded workspace in one click:
               </p>
 
               <div className="mt-4 space-y-2.5">
@@ -396,10 +396,10 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   <div>
                     <div className="flex items-center gap-2 text-[13px] font-semibold text-[#141413]">
                       <Building className="h-3.5 w-3.5 text-[#0066cc]" />
-                      Interior Studio Workspace (Multi-Client)
+                      Interior Design Studio (Multi-Client)
                     </div>
                     <div className="text-[11px] text-[#5e5d59]">
-                      Manage multiple client projects & generate Single-Client Portals
+                      Manage parallel projects, RFQs, and private Client Portals
                     </div>
                   </div>
                   <ArrowRight className="h-3.5 w-3.5 text-[#87867f]" />
@@ -414,10 +414,10 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                   <div>
                     <div className="flex items-center gap-2 text-[13px] font-semibold text-[#141413]">
                       <UserCheck className="h-3.5 w-3.5 text-[#1b6b46]" />
-                      Single-Client Workspace
+                      Single-Project Workspace
                     </div>
                     <div className="text-[11px] text-[#5e5d59]">
-                      Dedicated single-project client procurement workspace
+                      Focused procurement portal for one turnkey interior project
                     </div>
                   </div>
                   <ArrowRight className="h-3.5 w-3.5 text-[#87867f]" />
