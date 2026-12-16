@@ -52,6 +52,8 @@ import { VendorPortal } from './components/VendorPortal';
 import { PriceHistoryView } from './components/PriceHistoryView';
 import { BillingPortalsView } from './components/BillingPortalsView';
 import { ClientPortalView } from './components/ClientPortalView';
+import { FounderAccessView } from './components/FounderAccessView';
+import { PaywallGate } from './components/PaywallGate';
 
 const SESSION_KEY = 'atelier_rfq_session_v1';
 
@@ -70,6 +72,7 @@ const ALL_NAV_ITEMS: Array<{
   { id: 'admin', label: 'Studio & Settings', icon: Users, roles: ['Admin'], matchTabs: ['admin', 'billing', 'client_portal'] },
   { id: 'client_portal', label: 'Client Portal', icon: ShieldCheck, roles: ['Client'] },
   { id: 'vendor', label: 'Vendor Simulator', icon: MessageSquare, roles: ['Admin'], superAdminOnly: true },
+  { id: 'founder', label: 'Client Access & Revenue', icon: CreditCard, roles: ['Admin'], superAdminOnly: true },
 ];
 
 export function App() {
@@ -457,6 +460,9 @@ export function App() {
     clientPortals[0] ||
     null;
 
+  const isWorkspaceLocked =
+    session.mode !== 'super_admin' && Boolean(activeOrg && activeOrg.access_granted !== 1);
+
   return (
     <div className="flex min-h-screen flex-col bg-[#faebd7] text-[#1d1d1f]">
       {/* Unified Clean Antique-White Header */}
@@ -555,6 +561,7 @@ export function App() {
         </div>
 
         {/* Row 2: Clean Pill Navigation */}
+        {!isWorkspaceLocked && (
         <div className="border-t border-[#f3ece9]">
           <div className="mx-auto flex max-w-[1280px] items-center justify-between gap-3 px-4 py-2 sm:px-8">
             <nav className="flex items-center gap-1 overflow-x-auto">
@@ -596,12 +603,20 @@ export function App() {
 
             {activeOrg && activePlan && (
               <div className="hidden shrink-0 items-center gap-1.5 text-[12px] font-medium text-[#6a6a6a] lg:inline-flex">
-                <span className="h-1.5 w-1.5 rounded-full bg-[#1b6b46]" />
+                <span
+                  className={`h-1.5 w-1.5 rounded-full ${
+                    activeOrg.access_granted === 1 ? 'bg-[#1b6b46]' : 'bg-[#c13515]'
+                  }`}
+                />
                 {activePlan.name}
+                {activeOrg.access_granted !== 1 && (
+                  <span className="text-[#c13515]">· Pending Access</span>
+                )}
               </div>
             )}
           </div>
         </div>
+        )}
       </header>
 
       {/* Main Content Column */}
@@ -622,6 +637,15 @@ export function App() {
               Retry
             </button>
           </div>
+        ) : isWorkspaceLocked && activeOrg ? (
+          <PaywallGate
+            org={activeOrg}
+            plans={data?.plans ?? []}
+            payments={data?.payments ?? []}
+            userEmail={session.user.email}
+            onUnlocked={(updated) => setData(updated)}
+            onSignOut={handleSignOut}
+          />
         ) : (
           <AnimatePresence mode="wait">
             <motion.div
@@ -744,6 +768,7 @@ export function App() {
                   projects={projects}
                   users={users}
                   clientPortals={clientPortals}
+                  payments={data?.payments ?? []}
                   auditLogs={data?.audit_logs ?? []}
                   onBootstrapUpdate={(updated) => setData(updated)}
                   onPreviewClientPortal={(cp) => {
@@ -751,6 +776,18 @@ export function App() {
                     window.open(url, '_blank');
                   }}
                   onOpenSignup={() => setShowSignup(true)}
+                />
+              )}
+              {activeTab === 'founder' && session.mode === 'super_admin' && (
+                <FounderAccessView
+                  plans={data?.plans ?? []}
+                  onSwitchToOrg={(orgId) => {
+                    void handleSelectOrg(orgId);
+                    setActiveTab('overview');
+                  }}
+                  onOverviewSynced={() => {
+                    if (activeOrg) void loadWorkspace(activeOrg.id);
+                  }}
                 />
               )}
             </motion.div>
@@ -862,7 +899,7 @@ export function App() {
                 disabled={signingUp}
                 className="pressable h-11 w-full rounded-full bg-[#ff385c] text-[14px] font-medium text-white hover:bg-[#e00b41]"
               >
-                {signingUp ? 'Provisioning Workspace...' : 'Create Workspace (14-Day Trial)'}
+                {signingUp ? 'Provisioning Workspace...' : 'Create Workspace (Checkout Required)'}
               </button>
             </div>
           </form>

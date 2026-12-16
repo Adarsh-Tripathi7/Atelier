@@ -17,6 +17,7 @@ import type {
   AuditLog,
   ClientPortal,
   Organization,
+  PaymentRecord,
   PlanSpec,
   PortalMode,
   Project,
@@ -31,6 +32,7 @@ interface BillingPortalsViewProps {
   projects: Project[];
   users: User[];
   clientPortals: ClientPortal[];
+  payments: PaymentRecord[];
   auditLogs: AuditLog[];
   onBootstrapUpdate: (data: any) => void;
   onPreviewClientPortal: (portal: ClientPortal) => void;
@@ -44,6 +46,7 @@ export function BillingPortalsView({
   projects,
   users,
   clientPortals,
+  payments,
   auditLogs,
   onBootstrapUpdate,
   onPreviewClientPortal,
@@ -158,9 +161,18 @@ export function BillingPortalsView({
         <div className="rounded-2xl border border-[#e5e5e5] bg-white p-6 lg:col-span-7">
           <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#e5e5e5] pb-4">
             <div>
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eef7f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#1b6b46] capitalize">
+              <span
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold capitalize ${
+                  org.access_granted === 1
+                    ? 'bg-[#eef7f2] text-[#1b6b46]'
+                    : org.subscription_status === 'suspended'
+                      ? 'bg-[#fef2f2] text-[#c13515]'
+                      : 'bg-[#fef9ec] text-[#7c4606]'
+                }`}
+              >
                 <CreditCard className="h-3 w-3" />
-                {activePlan.name} · {org.subscription_status}
+                {activePlan.name} ·{' '}
+                {org.access_granted === 1 ? 'Active Paid' : org.subscription_status.replace('_', ' ')}
               </span>
               <h2 className="mt-2 text-[22px] font-semibold text-[#141413]">{org.name}</h2>
               <p className="text-[13px] text-[#5e5d59]">
@@ -168,6 +180,11 @@ export function BillingPortalsView({
                 <strong className="text-[#141413]">
                   {org.portal_mode === 'multi_client' ? 'Multi-Client Agency Workspace' : 'Single-Client Dedicated Workspace'}
                 </strong>
+                {org.current_period_end && (
+                  <span className="ml-2 text-[#87867f]">
+                    · Renews {formatShortDate(org.current_period_end)}
+                  </span>
+                )}
               </p>
             </div>
 
@@ -499,6 +516,67 @@ export function BillingPortalsView({
             </button>
           </div>
         </form>
+      </section>
+
+      {/* Invoices & Payment History */}
+      <section className="border-t border-[#e5e5e5] pt-8">
+        <div className="mb-4 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-[15px] font-semibold text-[#141413]">
+            <CreditCard className="h-4 w-4 text-[#5e5d59]" />
+            Invoices & Payment History
+          </div>
+          {org.last_payment_ref && (
+            <span className="font-mono text-[12px] text-[#5e5d59]">
+              Latest Ref: {org.last_payment_ref}
+            </span>
+          )}
+        </div>
+        <div className="divide-y divide-[#e5e5e5] rounded-2xl border border-[#e5e5e5] bg-white">
+          {payments.map((p) => {
+            const amount =
+              p.currency === 'USD'
+                ? `$${p.amount_usd}`
+                : formatCurrency(p.amount_inr);
+            return (
+              <div key={p.id} className="flex flex-wrap items-center justify-between gap-3 px-5 py-3.5 text-[13px]">
+                <div>
+                  <span className="font-medium text-[#141413]">
+                    {plans.find((pl) => pl.id === p.plan_id)?.name || p.plan_id}
+                  </span>
+                  <span className="mx-2 text-[#87867f]">·</span>
+                  <span className="uppercase text-[#5e5d59]">{p.provider}</span>
+                  {p.payment_reference && (
+                    <span className="ml-2 font-mono text-[11.5px] text-[#87867f]">
+                      ({p.payment_reference})
+                    </span>
+                  )}
+                </div>
+                <div className="flex items-center gap-3">
+                  <span className="num font-semibold text-[#141413]">{amount}</span>
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                      p.status === 'paid'
+                        ? 'bg-[#eef7f2] text-[#1b6b46]'
+                        : p.status === 'pending_approval'
+                          ? 'bg-[#fef9ec] text-[#7c4606]'
+                          : 'bg-[#f7f7f7] text-[#5e5d59]'
+                    }`}
+                  >
+                    {p.status === 'pending_approval' ? 'Awaiting Verification' : p.status}
+                  </span>
+                  <span className="text-[11.5px] text-[#87867f]">
+                    {formatShortDate(p.paid_at || p.created_at)}
+                  </span>
+                </div>
+              </div>
+            );
+          })}
+          {payments.length === 0 && (
+            <div className="px-5 py-6 text-center text-[13px] text-[#87867f]">
+              No payment invoices recorded for this workspace yet.
+            </div>
+          )}
+        </div>
       </section>
 
       {/* Audit Log */}

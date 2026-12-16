@@ -19,7 +19,8 @@ export type WorkspaceTab =
   | 'vendor'
   | 'history'
   | 'client_portal'
-  | 'billing';
+  | 'billing'
+  | 'founder';
 
 export interface PlanLimits {
   max_active_projects: number;
