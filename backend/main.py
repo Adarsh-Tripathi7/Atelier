@@ -1950,6 +1950,52 @@ def download_po_excel(po_id: str) -> Response:
     )
 
 
+@app.get("/api/purchase-orders/{po_id}/po.pdf")
+def download_po_pdf(po_id: str) -> Response:
+    from boq_engine import generate_po_pdf
+
+    conn = get_conn()
+    po_row = conn.execute("SELECT * FROM purchase_orders WHERE id = ?", (po_id,)).fetchone()
+    if not po_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Purchase Order not found.")
+    po = _attach_po_items(conn, [row_to_dict(po_row)])[0]
+    org = row_to_dict(conn.execute("SELECT * FROM organizations WHERE id = ?", (po["org_id"],)).fetchone())
+    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (po["project_id"],)).fetchone())
+    conn.close()
+
+    content = generate_po_pdf(po, org, proj)
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="{po["po_number"]}.pdf"'},
+    )
+
+
+@app.get("/api/payments/{payment_id}/invoice.pdf")
+def download_invoice_pdf(payment_id: str) -> Response:
+    import re
+    from boq_engine import generate_invoice_pdf
+
+    conn = get_conn()
+    pay_row = conn.execute("SELECT * FROM payments WHERE id = ?", (payment_id,)).fetchone()
+    if not pay_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Payment / Invoice not found.")
+    payment = row_to_dict(pay_row)
+    org = row_to_dict(conn.execute("SELECT * FROM organizations WHERE id = ?", (payment["org_id"],)).fetchone())
+    conn.close()
+
+    plan = get_plan(payment["plan_id"])
+    ref_safe = re.sub(r"[^A-Za-z0-9_-]", "_", payment.get("payment_reference") or payment["id"])
+    content = generate_invoice_pdf(payment, org, plan["name"])
+    return Response(
+        content=content,
+        media_type="application/pdf",
+        headers={"Content-Disposition": f'attachment; filename="Atelier_Invoice_{ref_safe}.pdf"'},
+    )
+
+
 @app.post("/api/purchase-orders/{po_id}/acknowledge")
 def acknowledge_purchase_order(po_id: str, payload: PoAckPayload) -> Dict[str, Any]:
     conn = get_conn()

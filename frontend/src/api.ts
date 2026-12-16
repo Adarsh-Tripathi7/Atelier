@@ -31,7 +31,9 @@ import {
   localCreateUser,
   localCreateVendorToken,
   localDownloadBoqTemplate,
+  localDownloadInvoicePdf,
   localDownloadPoExcel,
+  localDownloadPoPdf,
   localDownloadRfqExcel,
   localFetchPriceHistory,
   localForgotPassword,
@@ -810,6 +812,38 @@ export async function downloadPoExcel(poId: string, poNumber: string): Promise<v
   const a = document.createElement('a');
   a.href = url;
   a.download = `${poNumber}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+export async function downloadPoPdf(poId: string, poNumber: string): Promise<void> {
+  if (!(await isBackendAvailable())) {
+    await localDownloadPoPdf(poId);
+    return;
+  }
+  const url = `${BASE}/purchase-orders/${encodeURIComponent(poId)}/po.pdf`;
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${poNumber}.pdf`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+export async function downloadInvoicePdf(
+  paymentId: string,
+  orgId = 'org-meridian',
+  planName?: string,
+): Promise<void> {
+  if (!(await isBackendAvailable())) {
+    await localDownloadInvoicePdf(paymentId, orgId, planName);
+    return;
+  }
+  const url = `${BASE}/payments/${encodeURIComponent(paymentId)}/invoice.pdf`;
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `Atelier_Invoice_${paymentId}.pdf`;
   document.body.appendChild(a);
   a.click();
   a.remove();

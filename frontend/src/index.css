@@ -118,7 +118,7 @@
   -webkit-backdrop-filter: saturate(180%) blur(20px);
 }
 html.dark .frosted-subnav {
-  background-color: rgba(17, 17, 18, 0.85);
+  background-color: rgba(17, 17, 18, 0.96);
 }
 
 /* Single tier subtle floating shadow */
@@ -168,12 +168,17 @@ html.dark select option {
 html.dark .bg-\[\#faebd7\],
 html.dark .bg-\[\#fdfbfa\] { background-color: #111112 !important; }
 html.dark .bg-white,
-html.dark .bg-\[\#ffffff\] { background-color: #1c1c1e !important; }
+html.dark .bg-\[\#ffffff\],
+html.dark .bg-white\/90,
+html.dark .bg-white\/80 { background-color: #1c1c1e !important; }
 html.dark .bg-white\/15 { background-color: rgba(255, 255, 255, 0.16) !important; }
 html.dark .bg-\[\#f9f4f2\],
 html.dark .bg-\[\#f7f7f7\],
-html.dark .bg-\[\#f5f5f7\] { background-color: #232326 !important; }
-html.dark .bg-\[\#f7f7f7\]\/70 { background-color: rgba(35, 35, 38, 0.85) !important; }
+html.dark .bg-\[\#f5f5f7\],
+html.dark .bg-\[\#f7f7f7\]\/60,
+html.dark .bg-\[\#f7f7f7\]\/50,
+html.dark .bg-\[\#f7f7f7\]\/80 { background-color: #232326 !important; }
+html.dark .bg-\[\#f7f7f7\]\/70 { background-color: rgba(35, 35, 38, 0.92) !important; }
 html.dark .bg-\[\#f3ece9\],
 html.dark .bg-\[\#f0f0f0\],
 html.dark .bg-\[\#f2f2f2\],
@@ -275,11 +280,15 @@ html.dark .bg-\[\#eef7f2\] { background-color: rgba(52, 211, 153, 0.14) !importa
 html.dark .bg-\[\#eef7f2\]\/55,
 html.dark .bg-\[\#eef7f2\]\/50 { background-color: rgba(52, 211, 153, 0.12) !important; }
 html.dark .text-\[\#1b6b46\] { color: #6ee7b7 !important; }
-html.dark .bg-\[\#fef2f2\] { background-color: rgba(248, 113, 113, 0.14) !important; }
+html.dark .bg-\[\#fef2f2\],
+html.dark .bg-\[\#fef2f2\]\/40,
+html.dark .bg-\[\#fef2f2\]\/50,
+html.dark .bg-\[\#fef2f2\]\/70 { background-color: rgba(248, 113, 113, 0.14) !important; }
 html.dark .bg-\[\#fef2f2\]\/60 { background-color: rgba(248, 113, 113, 0.10) !important; }
 html.dark .text-\[\#c13515\] { color: #fca5a5 !important; }
 html.dark .text-\[\#7f1d1d\] { color: #fecaca !important; }
 html.dark .bg-\[\#f0f6fc\],
+html.dark .bg-\[\#f0f6fc\]\/50,
 html.dark .bg-\[\#0066cc\]\/10,
 html.dark .bg-\[\#0066cc\]\/12 { background-color: rgba(41, 151, 255, 0.16) !important; }
 html.dark .bg-\[\#fef3c7\],

@@ -22,7 +22,7 @@ import type { ProjectBundle, Quote, QuoteChannel, User, WorkspaceTab } from '../
 import {
   createRfq,
   createVendorMagicLink,
-  downloadPoExcel,
+  downloadPoPdf,
   downloadRfqExcel,
   formatCurrency,
   formatShortDate,
@@ -1066,11 +1066,11 @@ export function PurchaseWorkspace({
                                 </span>
                                 <button
                                   type="button"
-                                  onClick={() => void downloadPoExcel(po.id, po.po_number)}
+                                  onClick={() => void downloadPoPdf(po.id, po.po_number)}
                                   className="pressable inline-flex items-center gap-1 rounded-full border border-[#c2c0b6] bg-white px-2.5 py-1 text-[11px] font-medium text-[#141413] hover:border-[#141413]"
                                 >
                                   <Download className="h-3 w-3" />
-                                  PO .xlsx
+                                  PO (.pdf)
                                 </button>
                               </div>
                             </div>

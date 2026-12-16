@@ -648,3 +648,264 @@ def generate_po_excel(po: Dict[str, Any], org: Dict[str, Any], project: Dict[str
     buf = io.BytesIO()
     wb.save(buf)
     return buf.getvalue()
+
+
+def _pdf_safe(text: Any) -> str:
+    s = str(text if text is not None else "")
+    s = (
+        s.replace("\u20b9", "Rs.")
+        .replace("\u2014", "--")
+        .replace("\u2013", "-")
+        .replace("\u00b7", "|")
+        .replace("\u201c", '"')
+        .replace("\u201d", '"')
+        .replace("\u2019", "'")
+    )
+    return s.encode("latin-1", "replace").decode("latin-1")
+
+
+def _fmt_inr_pdf(val: Any) -> str:
+    try:
+        return f"Rs. {float(val or 0):,.0f}"
+    except Exception:
+        return "Rs. 0"
+
+
+def generate_po_pdf(po: Dict[str, Any], org: Dict[str, Any], project: Dict[str, Any]) -> bytes:
+    """Generate a formal vector PDF Purchase Order for studio and awarded vendor."""
+    from fpdf import FPDF
+
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=True, margin=16)
+    pdf.add_page()
+
+    # Header banner
+    pdf.set_fill_color(20, 20, 19)
+    pdf.rect(0, 0, 210, 30, style="F")
+    pdf.set_xy(14, 8)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", "B", 15)
+    pdf.cell(120, 7, _pdf_safe(org.get("name", "Atelier Studio").upper()), ln=0)
+    pdf.set_font("Helvetica", "B", 13)
+    pdf.set_text_color(255, 56, 92)
+    pdf.cell(62, 7, _pdf_safe(po["po_number"]), align="R", ln=1)
+
+    pdf.set_x(14)
+    pdf.set_font("Helvetica", "", 9.5)
+    pdf.set_text_color(210, 210, 205)
+    pdf.cell(120, 6, "OFFICIAL PURCHASE ORDER", ln=0)
+    pdf.cell(62, 6, f"Issued: {_pdf_safe(str(po.get('issued_at', ''))[:10])}", align="R", ln=1)
+
+    # Metadata block
+    pdf.set_y(37)
+    pdf.set_fill_color(250, 244, 236)
+    pdf.set_draw_color(223, 208, 188)
+    pdf.rect(14, 37, 182, 30, style="FD")
+
+    pdf.set_text_color(20, 20, 19)
+    pdf.set_xy(18, 40)
+    pdf.set_font("Helvetica", "B", 8.5)
+    pdf.cell(85, 5, "AWARDED VENDOR", ln=0)
+    pdf.cell(90, 5, "PROJECT & RFQ DETAILS", ln=1)
+
+    pdf.set_font("Helvetica", "", 9)
+    pdf.set_x(18)
+    v_label = f"{po.get('vendor_name', '')}"
+    if po.get("vendor_company"):
+        v_label += f" ({po['vendor_company']})"
+    pdf.cell(85, 5, _pdf_safe(v_label), ln=0)
+    pdf.cell(90, 5, _pdf_safe(f"Project: {project.get('name', '')}"), ln=1)
+
+    pdf.set_x(18)
+    pdf.cell(85, 5, _pdf_safe(f"Email: {po.get('vendor_email', '-')}"), ln=0)
+    pdf.cell(90, 5, _pdf_safe(f"Site: {project.get('location', '-')}"), ln=1)
+
+    status_label = "Vendor Acknowledged" if po.get("status") == "acknowledged" else "Issued (Pending Acknowledgement)"
+    pdf.set_x(18)
+    pdf.cell(85, 5, _pdf_safe(f"Status: {status_label}"), ln=0)
+    pdf.cell(90, 5, _pdf_safe(f"RFQ Ref: {po.get('rfq_code', '')}"), ln=1)
+
+    # Line items table header
+    pdf.set_y(74)
+    col_w = [10, 20, 66, 22, 26, 14, 24]
+    headers = ["#", "Code", "Item Description", "Qty", "Rate", "Lead", "Total"]
+    pdf.set_fill_color(20, 20, 19)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", "B", 8.5)
+    pdf.set_x(14)
+    for w, h in zip(col_w, headers):
+        align = "R" if h in ("Rate", "Total") else "L"
+        pdf.cell(w, 8, h, border=0, align=align, fill=True)
+    pdf.ln()
+
+    pdf.set_font("Helvetica", "", 8.5)
+    pdf.set_text_color(20, 20, 19)
+    items = po.get("items") or []
+    for idx, item in enumerate(items, start=1):
+        fill = idx % 2 == 0
+        if fill:
+            pdf.set_fill_color(247, 247, 247)
+        else:
+            pdf.set_fill_color(255, 255, 255)
+        desc = _pdf_safe(item.get("description", ""))[:46]
+        qty_u = _pdf_safe(f"{item.get('quantity', 0):g} {item.get('unit', '')}")
+        pdf.set_x(14)
+        pdf.cell(col_w[0], 7.5, str(idx), border="B", fill=True)
+        pdf.cell(col_w[1], 7.5, _pdf_safe(item.get("item_code", "")), border="B", fill=True)
+        pdf.cell(col_w[2], 7.5, desc, border="B", fill=True)
+        pdf.cell(col_w[3], 7.5, qty_u, border="B", fill=True)
+        pdf.cell(col_w[4], 7.5, _fmt_inr_pdf(item.get("unit_rate", 0)), border="B", align="R", fill=True)
+        pdf.cell(col_w[5], 7.5, f"{int(item.get('lead_time_days') or 14)}d", border="B", fill=True)
+        pdf.cell(col_w[6], 7.5, _fmt_inr_pdf(item.get("line_total", 0)), border="B", align="R", fill=True)
+        pdf.ln()
+
+    # Totals summary
+    pdf.ln(5)
+    for lbl, val, is_bold in [
+        ("Subtotal", _fmt_inr_pdf(po.get("subtotal", 0)), False),
+        (f"GST ({po.get('gst_percent', 18.0):g}%)", _fmt_inr_pdf(po.get("gst_amount", 0)), False),
+        ("GRAND TOTAL (INR)", _fmt_inr_pdf(po.get("total_amount", 0)), True),
+    ]:
+        pdf.set_x(118)
+        if is_bold:
+            pdf.set_fill_color(238, 247, 242)
+            pdf.set_text_color(27, 107, 70)
+            pdf.set_font("Helvetica", "B", 10)
+            pdf.cell(44, 8.5, lbl, border=1, align="L", fill=True)
+            pdf.cell(34, 8.5, val, border=1, align="R", fill=True, ln=1)
+        else:
+            pdf.set_text_color(94, 93, 89)
+            pdf.set_font("Helvetica", "", 9.5)
+            pdf.cell(44, 7, lbl, border=0, align="L")
+            pdf.set_text_color(20, 20, 19)
+            pdf.set_font("Helvetica", "B", 9.5)
+            pdf.cell(34, 7, val, border=0, align="R", ln=1)
+
+    if po.get("status") == "acknowledged":
+        pdf.ln(6)
+        pdf.set_x(14)
+        pdf.set_fill_color(238, 247, 242)
+        pdf.set_text_color(27, 107, 70)
+        pdf.set_font("Helvetica", "B", 9)
+        pdf.cell(
+            182,
+            9,
+            _pdf_safe(f"Vendor Acknowledged ({str(po.get('acknowledged_at', ''))[:10]}): {po.get('vendor_note', '')}"),
+            border=0,
+            fill=True,
+            ln=1,
+        )
+
+    pdf.ln(10)
+    pdf.set_x(14)
+    pdf.set_text_color(135, 134, 127)
+    pdf.set_font("Helvetica", "", 8)
+    pdf.cell(182, 5, "Generated by Atelier RFQ | Official Procurement Record & Vendor Purchase Order", ln=1)
+
+    return bytes(pdf.output())
+
+
+def generate_invoice_pdf(payment: Dict[str, Any], org: Dict[str, Any], plan_name: str) -> bytes:
+    """Generate a formal Tax Invoice / Subscription Payment Receipt PDF."""
+    from fpdf import FPDF
+
+    pdf = FPDF(orientation="P", unit="mm", format="A4")
+    pdf.set_auto_page_break(auto=True, margin=16)
+    pdf.add_page()
+
+    inv_ref = _pdf_safe(payment.get("payment_reference") or payment.get("id", "INV-ATELIER"))
+    is_usd = str(payment.get("currency", "INR")).upper() == "USD"
+    total_val = float(payment.get("amount_usd") or 0) if is_usd else float(payment.get("amount_inr") or 0)
+    total_str = f"USD {total_val:,.2f}" if is_usd else _fmt_inr_pdf(total_val)
+    taxable_str = f"USD {total_val / 1.18:,.2f}" if is_usd else _fmt_inr_pdf(total_val / 1.18)
+    gst_str = f"USD {total_val - (total_val / 1.18):,.2f}" if is_usd else _fmt_inr_pdf(total_val - (total_val / 1.18))
+
+    pdf.set_fill_color(20, 20, 19)
+    pdf.rect(0, 0, 210, 30, style="F")
+    pdf.set_xy(14, 8)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", "B", 15)
+    pdf.cell(110, 7, "ATELIER RFQ TECHNOLOGIES", ln=0)
+    pdf.set_text_color(255, 56, 92)
+    pdf.set_font("Helvetica", "B", 13)
+    pdf.cell(72, 7, "TAX INVOICE", align="R", ln=1)
+
+    pdf.set_x(14)
+    pdf.set_font("Helvetica", "", 9)
+    pdf.set_text_color(210, 210, 205)
+    pdf.cell(110, 6, f"Invoice / Payment Ref: {inv_ref}", ln=0)
+    date_str = str(payment.get("paid_at") or payment.get("created_at") or "")[:10]
+    pdf.cell(72, 6, f"Date: {_pdf_safe(date_str)}", align="R", ln=1)
+
+    pdf.set_y(38)
+    pdf.set_fill_color(250, 244, 236)
+    pdf.set_draw_color(223, 208, 188)
+    pdf.rect(14, 38, 182, 26, style="FD")
+
+    pdf.set_text_color(20, 20, 19)
+    pdf.set_xy(18, 41)
+    pdf.set_font("Helvetica", "B", 8.5)
+    pdf.cell(95, 5, "BILLED TO", ln=0)
+    pdf.cell(80, 5, "PAYMENT SUMMARY", ln=1)
+
+    pdf.set_font("Helvetica", "", 9.5)
+    pdf.set_x(18)
+    pdf.cell(95, 5.5, _pdf_safe(org.get("name", "Workspace Studio")), ln=0)
+    pdf.cell(80, 5.5, _pdf_safe(f"Method: {str(payment.get('provider', '')).upper()}"), ln=1)
+
+    pdf.set_x(18)
+    mode_lbl = "Multi-Client Studio" if org.get("portal_mode") == "multi_client" else "Single-Client Portal"
+    pdf.cell(95, 5.5, _pdf_safe(f"Mode: {mode_lbl}"), ln=0)
+    st_lbl = str(payment.get("status", "paid")).replace("_", " ").upper()
+    pdf.cell(80, 5.5, _pdf_safe(f"Status: {st_lbl}"), ln=1)
+
+    pdf.set_y(72)
+    pdf.set_fill_color(20, 20, 19)
+    pdf.set_text_color(255, 255, 255)
+    pdf.set_font("Helvetica", "B", 9)
+    pdf.set_x(14)
+    pdf.cell(96, 8, "Description", fill=True)
+    pdf.cell(42, 8, "Reference", fill=True)
+    pdf.cell(44, 8, "Amount", align="R", fill=True, ln=1)
+
+    pdf.set_x(14)
+    pdf.set_text_color(20, 20, 19)
+    pdf.set_font("Helvetica", "", 9.5)
+    pdf.cell(96, 10, _pdf_safe(f"Atelier SaaS Subscription - {plan_name}"), border="B")
+    pdf.cell(42, 10, inv_ref[:20], border="B")
+    pdf.cell(44, 10, total_str, border="B", align="R", ln=1)
+
+    if payment.get("notes"):
+        pdf.set_x(14)
+        pdf.set_font("Helvetica", "", 8.5)
+        pdf.set_text_color(94, 93, 89)
+        pdf.cell(182, 7, _pdf_safe(f"Notes: {payment['notes']}"), ln=1)
+
+    pdf.ln(6)
+    for lbl, val, is_bold in [
+        ("Taxable Value (Excl. GST)", taxable_str, False),
+        ("GST (18% Included)", gst_str, False),
+        ("TOTAL PAID", total_str, True),
+    ]:
+        pdf.set_x(112)
+        if is_bold:
+            pdf.set_fill_color(238, 247, 242)
+            pdf.set_text_color(27, 107, 70)
+            pdf.set_font("Helvetica", "B", 10.5)
+            pdf.cell(48, 9, lbl, border=1, fill=True)
+            pdf.cell(36, 9, val, border=1, align="R", fill=True, ln=1)
+        else:
+            pdf.set_text_color(94, 93, 89)
+            pdf.set_font("Helvetica", "", 9.5)
+            pdf.cell(48, 7, lbl)
+            pdf.set_text_color(20, 20, 19)
+            pdf.set_font("Helvetica", "B", 9.5)
+            pdf.cell(36, 7, val, align="R", ln=1)
+
+    pdf.ln(12)
+    pdf.set_x(14)
+    pdf.set_text_color(135, 134, 127)
+    pdf.set_font("Helvetica", "", 8)
+    pdf.cell(182, 5, "System-generated tax invoice & subscription receipt by Atelier RFQ.", ln=1)
+
+    return bytes(pdf.output())

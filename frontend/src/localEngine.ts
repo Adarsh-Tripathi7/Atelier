@@ -2066,6 +2066,35 @@ export function localDownloadPoExcel(poId: string): void {
   triggerBlobDownload(blob, `${po.po_number}.xlsx`);
 }
 
+export async function localDownloadPoPdf(poId: string): Promise<void> {
+  const state = loadState();
+  const po = (state.purchase_orders || []).find((p) => p.id === poId);
+  if (!po) throw new Error('Purchase Order not found.');
+  const org = state.organizations.find((o) => o.id === po.org_id);
+  const proj = state.projects.find((p) => p.id === po.project_id);
+  const { downloadPoPdfDocument } = await import('./pdfGenerator');
+  downloadPoPdfDocument(
+    po,
+    org?.name || 'Atelier Studio',
+    proj?.name || po.project_name || 'Interior Project',
+    proj?.location || po.project_location || '',
+  );
+}
+
+export async function localDownloadInvoicePdf(
+  paymentId: string,
+  orgId = 'org-meridian',
+  planName?: string,
+): Promise<void> {
+  const state = loadState();
+  const pay = (state.payments || []).find((p) => p.id === paymentId);
+  if (!pay) throw new Error('Invoice / Payment not found.');
+  const org = state.organizations.find((o) => o.id === (pay.org_id || orgId));
+  const resolvedPlan = planName || getPlanSpec(pay.plan_id).name;
+  const { downloadInvoicePdfDocument } = await import('./pdfGenerator');
+  downloadInvoicePdfDocument(pay, org, resolvedPlan);
+}
+
 export function localAcknowledgePo(poId: string, vendorId: string, note = ''): PurchaseOrder {
   const state = loadState();
   const po = (state.purchase_orders || []).find((p) => p.id === poId);

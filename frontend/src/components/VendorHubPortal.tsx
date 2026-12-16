@@ -14,7 +14,7 @@ import {
 import type { PurchaseOrder, QuoteChannel, User, VendorRfqOverview } from '../types';
 import {
   acknowledgePurchaseOrder,
-  downloadPoExcel,
+  downloadPoPdf,
   downloadRfqExcel,
   fetchPurchaseOrders,
   fetchVendorAllRfqs,
@@ -405,11 +405,11 @@ export function VendorHubPortal({
                     </div>
                     <button
                       type="button"
-                      onClick={() => void downloadPoExcel(po.id, po.po_number)}
+                      onClick={() => void downloadPoPdf(po.id, po.po_number)}
                       className="pressable inline-flex h-10 items-center gap-1.5 rounded-full border border-[#c2c0b6] bg-white px-4 text-[12.5px] font-medium text-[#141413] hover:border-[#141413]"
                     >
                       <Download className="h-3.5 w-3.5" />
-                      Download PO (.xlsx)
+                      Download PO (.pdf)
                     </button>
                   </div>
                 </div>
@@ -791,7 +791,7 @@ export function VendorHubPortal({
                             ? q.total_amount - activeRfq.best_overall_amount
                             : 0;
                         return (
-                          <tr key={q.id} className={isMe ? 'bg-[#f0f6fc]/50' : ''}>
+                          <tr key={q.id} className={isMe ? 'bg-[#f0f6fc]' : ''}>
                             <td className="px-3 py-2.5">
                               {isBest ? (
                                 <span className="inline-flex items-center gap-1 rounded-full bg-[#eef7f2] px-2.5 py-0.5 text-[11px] font-semibold text-[#1b6b46]">

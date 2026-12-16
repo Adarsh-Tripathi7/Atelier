@@ -5,6 +5,7 @@ import {
   Check,
   Copy,
   CreditCard,
+  Download,
   ExternalLink,
   Globe,
   Layers,
@@ -23,7 +24,7 @@ import type {
   Project,
   User,
 } from '../types';
-import { createClientPortal, formatCurrency, formatShortDate, updateSubscription } from '../api';
+import { createClientPortal, downloadInvoicePdf, formatCurrency, formatShortDate, updateSubscription } from '../api';
 
 interface BillingPortalsViewProps {
   org: Organization;
@@ -567,6 +568,20 @@ export function BillingPortalsView({
                   <span className="text-[11.5px] text-[#87867f]">
                     {formatShortDate(p.paid_at || p.created_at)}
                   </span>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      void downloadInvoicePdf(
+                        p.id,
+                        org.id,
+                        plans.find((pl) => pl.id === p.plan_id)?.name || p.plan_id,
+                      )
+                    }
+                    className="pressable inline-flex items-center gap-1 rounded-full border border-[#c2c0b6] bg-white px-2.5 py-1 text-[11px] font-medium text-[#141413] hover:border-[#141413]"
+                  >
+                    <Download className="h-3 w-3" />
+                    Invoice (.pdf)
+                  </button>
                 </div>
               </div>
             );
