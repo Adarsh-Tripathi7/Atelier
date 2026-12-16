@@ -545,6 +545,12 @@ export function App() {
   }
 
   // --- PUBLIC WEBSITE PAGES & AUTH GATE (Home, Workflow, Pricing, Sign In, Sign Up) ---
+  const showPublicWebsite =
+    !hashState.workspaceTab &&
+    (hashState.publicRoute === 'home' ||
+      hashState.publicRoute === 'features' ||
+      hashState.publicRoute === 'pricing');
+
   if (!session) {
     if (hashState.publicRoute === 'signin' || hashState.publicRoute === 'signup') {
       return (
@@ -559,6 +565,18 @@ export function App() {
     return (
       <PublicSite
         page={hashState.publicRoute}
+        onNavigate={(t, planId) => navigatePublic(t, planId)}
+        onAuthenticated={handleAuthenticated}
+      />
+    );
+  }
+
+  if (showPublicWebsite) {
+    return (
+      <PublicSite
+        page={hashState.publicRoute as PublicPage}
+        session={session}
+        onSignOut={handleSignOut}
         onNavigate={(t, planId) => navigatePublic(t, planId)}
         onAuthenticated={handleAuthenticated}
       />
@@ -590,7 +608,9 @@ export function App() {
         {/* Row 1: Brand, Org/Project Switcher & User Session */}
         <div className="mx-auto flex h-14 max-w-[1280px] items-center justify-between gap-4 px-4 sm:px-8">
           <div className="flex min-w-0 items-center gap-2.5">
-            <AtelierLogo size={24} />
+            <a href="#/" title="Atelier RFQ Home" className="pressable flex items-center">
+              <AtelierLogo size={24} />
+            </a>
 
             {session.mode === 'super_admin' && organizations.length > 0 && activeOrg ? (
               <div className="flex items-center gap-1">
@@ -668,6 +688,13 @@ export function App() {
 
             <ThemeToggle />
 
+            <a
+              href="#/"
+              className="hidden rounded-full border border-[#e5e5e5] bg-white px-3 py-1 text-[12px] font-medium text-[#5e5d59] hover:border-[#141413] hover:text-[#141413] sm:inline-flex"
+            >
+              Website
+            </a>
+
             <button
               type="button"
               onClick={handleSignOut}
@@ -693,9 +720,10 @@ export function App() {
                     ? activeBundle.error_report.length
                     : null;
                 return (
-                  <button
+                  <a
                     key={item.id}
-                    onClick={() => setActiveTab(item.id)}
+                    href={TAB_TO_HASH[item.id] || '#/overview'}
+                    onClick={() => setActiveTabState(item.id)}
                     className={`pressable relative flex h-8 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-[12.5px] font-medium transition-colors ${
                       isActive
                         ? 'text-[#1d1d1f]'
@@ -716,7 +744,7 @@ export function App() {
                         {badgeCount}
                       </span>
                     )}
-                  </button>
+                  </a>
                 );
               })}
             </nav>

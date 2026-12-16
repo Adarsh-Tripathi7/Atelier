@@ -8,6 +8,7 @@ import {
   History,
   Layers,
   Lock,
+  LogOut,
   Mail,
   MessageSquare,
   Scale,
@@ -27,43 +28,43 @@ export type PublicPage = 'home' | 'features' | 'pricing';
 
 interface PublicSiteProps {
   page: PublicPage;
+  session?: AuthSession | null;
+  onSignOut?: () => void;
   onNavigate: (target: PublicPage | 'signin' | 'signup', planId?: string) => void;
   onAuthenticated: (session: AuthSession, bootstrap: BootstrapPayload) => void;
 }
 
 export function PublicNavbar({
   active,
-  onNavigate,
+  session,
+  onSignOut,
   isFounderView,
 }: {
   active: PublicPage | 'signin' | 'signup';
-  onNavigate: (target: PublicPage | 'signin' | 'signup') => void;
+  session?: AuthSession | null;
+  onSignOut?: () => void;
+  onNavigate?: (target: PublicPage | 'signin' | 'signup') => void;
   isFounderView?: boolean;
 }) {
   return (
     <header className="frosted-subnav sticky top-0 z-30 border-b border-[#ede6e3]">
       <div className="mx-auto flex h-16 max-w-[1160px] items-center justify-between gap-4 px-4 sm:px-8">
         <div className="flex items-center gap-6">
-          <button
-            type="button"
-            onClick={() => onNavigate('home')}
-            className="pressable flex items-center text-left"
-          >
+          <a href="#/" className="pressable flex items-center text-left">
             <AtelierLogo size={26} />
-          </button>
+          </a>
 
           <nav className="hidden items-center gap-1 md:flex">
             {(
               [
-                ['home', 'Product'],
-                ['features', 'Workflow'],
-                ['pricing', 'Pricing'],
+                ['home', '#/', 'Product'],
+                ['features', '#/features', 'Workflow'],
+                ['pricing', '#/pricing', 'Pricing'],
               ] as const
-            ).map(([id, label]) => (
-              <button
+            ).map(([id, href, label]) => (
+              <a
                 key={id}
-                type="button"
-                onClick={() => onNavigate(id)}
+                href={href}
                 className={`pressable rounded-full px-3.5 py-1.5 text-[13px] font-medium transition-colors ${
                   active === id
                     ? 'bg-[#f3ece9] text-[#141413]'
@@ -71,7 +72,7 @@ export function PublicNavbar({
                 }`}
               >
                 {label}
-              </button>
+              </a>
             ))}
           </nav>
         </div>
@@ -83,24 +84,46 @@ export function PublicNavbar({
               Founder Mode
             </span>
           )}
-          <button
-            type="button"
-            onClick={() => onNavigate('signin')}
-            className={`pressable rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors ${
-              active === 'signin'
-                ? 'bg-[#141413] text-white'
-                : 'border border-[#e5e5e5] bg-white text-[#141413] hover:border-[#141413]'
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => onNavigate('signup')}
-            className="pressable rounded-full bg-[#ff385c] px-4 py-1.5 text-[13px] font-medium text-white hover:bg-[#e00b41]"
-          >
-            Get Started
-          </button>
+          {session ? (
+            <>
+              <a
+                href="#/overview"
+                className="pressable inline-flex items-center gap-1.5 rounded-full bg-[#ff385c] px-4 py-1.5 text-[13px] font-medium text-white hover:bg-[#e00b41]"
+              >
+                Open Workspace
+                <ArrowRight className="h-3.5 w-3.5" />
+              </a>
+              {onSignOut && (
+                <button
+                  type="button"
+                  onClick={onSignOut}
+                  className="inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-white px-3.5 py-1.5 text-[12.5px] font-medium text-[#5e5d59] hover:text-[#141413]"
+                >
+                  <LogOut className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Sign Out</span>
+                </button>
+              )}
+            </>
+          ) : (
+            <>
+              <a
+                href="#/signin"
+                className={`pressable rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors ${
+                  active === 'signin'
+                    ? 'bg-[#141413] text-white'
+                    : 'border border-[#e5e5e5] bg-white text-[#141413] hover:border-[#141413]'
+                }`}
+              >
+                Sign In
+              </a>
+              <a
+                href="#/signup"
+                className="pressable rounded-full bg-[#ff385c] px-4 py-1.5 text-[13px] font-medium text-white hover:bg-[#e00b41]"
+              >
+                Get Started
+              </a>
+            </>
+          )}
         </div>
       </div>
 
@@ -108,28 +131,32 @@ export function PublicNavbar({
       <div className="flex items-center gap-1 border-t border-[#f3ece9] px-4 py-2 md:hidden">
         {(
           [
-            ['home', 'Product'],
-            ['features', 'Workflow'],
-            ['pricing', 'Pricing'],
+            ['home', '#/', 'Product'],
+            ['features', '#/features', 'Workflow'],
+            ['pricing', '#/pricing', 'Pricing'],
           ] as const
-        ).map(([id, label]) => (
-          <button
+        ).map(([id, href, label]) => (
+          <a
             key={id}
-            type="button"
-            onClick={() => onNavigate(id)}
+            href={href}
             className={`rounded-full px-3 py-1 text-[12px] font-medium ${
               active === id ? 'bg-[#f3ece9] text-[#141413]' : 'text-[#5e5d59]'
             }`}
           >
             {label}
-          </button>
+          </a>
         ))}
       </div>
     </header>
   );
 }
 
-export function PublicSite({ page, onNavigate, onAuthenticated }: PublicSiteProps) {
+export function PublicSite({
+  page,
+  session,
+  onSignOut,
+  onAuthenticated,
+}: PublicSiteProps) {
   const [currency, setCurrency] = useState<'INR' | 'USD'>('INR');
   const [busyDemo, setBusyDemo] = useState<string | null>(null);
   const [demoErr, setDemoErr] = useState<string | null>(null);
@@ -165,7 +192,12 @@ export function PublicSite({ page, onNavigate, onAuthenticated }: PublicSiteProp
 
   return (
     <div className="flex min-h-screen flex-col bg-[#faebd7] text-[#141413]">
-      <PublicNavbar active={page} onNavigate={(t) => onNavigate(t)} isFounderView={isFounderView} />
+      <PublicNavbar
+        active={page}
+        session={session}
+        onSignOut={onSignOut}
+        isFounderView={isFounderView}
+      />
 
       <main className="mx-auto w-full max-w-[1160px] flex-1 px-4 py-12 sm:px-8">
         {/* PAGE 1: HOME / PRODUCT */}
@@ -191,28 +223,25 @@ export function PublicSite({ page, onNavigate, onAuthenticated }: PublicSiteProp
                 </p>
 
                 <div className="flex flex-wrap items-center gap-3 pt-1">
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('signup')}
+                  <a
+                    href={session ? '#/overview' : '#/signup'}
                     className="pressable inline-flex h-12 items-center gap-2 rounded-full bg-[#ff385c] px-6 text-[14px] font-medium text-white hover:bg-[#e00b41]"
                   >
-                    Create Studio Account
+                    {session ? 'Open Your Workspace' : 'Create Studio Account'}
                     <ArrowRight className="h-4 w-4" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('pricing')}
+                  </a>
+                  <a
+                    href="#/pricing"
                     className="pressable inline-flex h-12 items-center gap-2 rounded-full border border-[#e5e5e5] bg-white px-6 text-[14px] font-medium text-[#141413] hover:border-[#141413]"
                   >
                     View Plans & Pricing
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('features')}
+                  </a>
+                  <a
+                    href="#/features"
                     className="px-3 text-[13.5px] font-medium text-[#0066cc] hover:underline"
                   >
                     See 6-Stage Workflow →
-                  </button>
+                  </a>
                 </div>
 
                 {/* 3-Step Onboarding Promise */}
@@ -335,13 +364,9 @@ export function PublicSite({ page, onNavigate, onAuthenticated }: PublicSiteProp
 
                 <div className="mt-5 flex items-center justify-between border-t border-[#e5e5e5] pt-4 text-[12.5px]">
                   <span className="text-[#5e5d59]">Ready for your own studio?</span>
-                  <button
-                    type="button"
-                    onClick={() => onNavigate('signup')}
-                    className="font-semibold text-[#ff385c] hover:underline"
-                  >
+                  <a href="#/signup" className="font-semibold text-[#ff385c] hover:underline">
                     Create Account →
-                  </button>
+                  </a>
                 </div>
               </div>
             </section>
@@ -355,13 +380,12 @@ export function PublicSite({ page, onNavigate, onAuthenticated }: PublicSiteProp
                     Everything between BOQ Excel & Purchase Order
                   </h2>
                 </div>
-                <button
-                  type="button"
-                  onClick={() => onNavigate('features')}
+                <a
+                  href="#/features"
                   className="pressable rounded-full border border-[#e5e5e5] bg-white px-4 py-2 text-[13px] font-medium text-[#141413] hover:border-[#141413]"
                 >
                   Explore Full Workflow
-                </button>
+                </a>
               </div>
 
               <div className="grid grid-cols-1 gap-5 md:grid-cols-2 lg:grid-cols-4">
@@ -414,13 +438,12 @@ export function PublicSite({ page, onNavigate, onAuthenticated }: PublicSiteProp
                   Designed around separation of duties between Design, Techno-Commercial, Purchase, Clients, and Trade Vendors — while keeping PO issuance in your existing accounting/ERP tool.
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => onNavigate('signup')}
+              <a
+                href="#/signup"
                 className="pressable rounded-full bg-[#ff385c] px-5 py-2.5 text-[13.5px] font-medium text-white hover:bg-[#e00b41]"
               >
                 Start Your Studio
-              </button>
+              </a>
             </div>
 
             <div className="grid grid-cols-1 gap-6 md:grid-cols-2">
@@ -590,17 +613,16 @@ export function PublicSite({ page, onNavigate, onAuthenticated }: PublicSiteProp
                       </div>
                     </div>
 
-                    <button
-                      type="button"
-                      onClick={() => onNavigate('signup', p.id)}
-                      className={`pressable mt-8 h-11 w-full rounded-full text-[13.5px] font-medium ${
+                    <a
+                      href={`#/signup?plan=${encodeURIComponent(p.id)}`}
+                      className={`pressable mt-8 flex h-11 w-full items-center justify-center rounded-full text-[13.5px] font-medium ${
                         p.recommended
                           ? 'bg-[#ff385c] text-white hover:bg-[#e00b41]'
                           : 'bg-[#141413] text-white hover:bg-[#30302e]'
                       }`}
                     >
                       Create Account & Buy {p.name}
-                    </button>
+                    </a>
                   </div>
                 );
               })}
@@ -614,21 +636,11 @@ export function PublicSite({ page, onNavigate, onAuthenticated }: PublicSiteProp
         <div className="mx-auto flex max-w-[1160px] flex-wrap items-center justify-between gap-4 px-4 py-8 text-[12.5px] text-[#b0aea5] sm:px-8">
           <span>Atelier RFQ · Interior Procurement & Rate Intelligence</span>
           <div className="flex flex-wrap items-center gap-5">
-            <button type="button" onClick={() => onNavigate('home')} className="hover:text-white">
-              Product
-            </button>
-            <button type="button" onClick={() => onNavigate('features')} className="hover:text-white">
-              Workflow
-            </button>
-            <button type="button" onClick={() => onNavigate('pricing')} className="hover:text-white">
-              Pricing
-            </button>
-            <button type="button" onClick={() => onNavigate('signin')} className="hover:text-white">
-              Sign In
-            </button>
-            <button type="button" onClick={() => onNavigate('signup')} className="hover:text-white">
-              Create Account
-            </button>
+            <a href="#/" className="hover:text-white">Product</a>
+            <a href="#/features" className="hover:text-white">Workflow</a>
+            <a href="#/pricing" className="hover:text-white">Pricing</a>
+            <a href="#/signin" className="hover:text-white">Sign In</a>
+            <a href="#/signup" className="hover:text-white">Create Account</a>
           </div>
         </div>
       </footer>
