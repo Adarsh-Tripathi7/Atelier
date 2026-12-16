@@ -7,7 +7,19 @@ from typing import Any, Dict, List
 from auth import hash_password
 
 DB_PATH = Path(os.getenv("ATELIER_DB_PATH") or str(Path(__file__).parent / "rfq_system.db"))
-SCHEMA_VERSION = 3
+SCHEMA_VERSION = 4
+
+DEFAULT_ROLE_PERMISSIONS: Dict[str, List[str]] = {
+    "Admin": ["overview", "boq", "rfqs", "price_history", "manage_team", "billing", "client_portal"],
+    "Design & Techno-Commercial": ["overview", "boq", "price_history"],
+    "Purchase": ["overview", "rfqs", "price_history"],
+    "Client": ["client_portal"],
+    "Vendor": ["vendor_portal"],
+}
+
+
+def default_permissions_for_role(role: str) -> List[str]:
+    return list(DEFAULT_ROLE_PERMISSIONS.get(role, ["overview"]))
 
 
 def get_conn() -> sqlite3.Connection:
@@ -77,6 +89,7 @@ def init_db() -> None:
             company TEXT DEFAULT '',
             phone TEXT DEFAULT '',
             avatar_initials TEXT NOT NULL,
+            permissions_json TEXT NOT NULL DEFAULT '[]',
             created_at TEXT NOT NULL,
             FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
         );
@@ -259,23 +272,23 @@ def _seed_data(cur: sqlite3.Cursor) -> None:
     )
 
     users = [
-        ("u-admin-1", "org-meridian", "Meera Nair", "meera@ateliermeridian.in", demo_pw, "Admin", "Principal Director", "Atelier Meridian", "+919845011223", "MN", "2026-11-10T09:00:00Z"),
-        ("u-design-1", "org-meridian", "Aarav Kulkarni", "aarav@ateliermeridian.in", demo_pw, "Design & Techno-Commercial", "Lead Estimation Architect", "Atelier Meridian", "+919845022334", "AK", "2026-11-10T09:15:00Z"),
-        ("u-design-2", "org-meridian", "Diya Menon", "diya@ateliermeridian.in", demo_pw, "Design & Techno-Commercial", "Senior QS & BOQ Specialist", "Atelier Meridian", "+919845033445", "DM", "2026-11-11T10:00:00Z"),
-        ("u-purch-1", "org-meridian", "Vikramaditya Rao", "vikram@ateliermeridian.in", demo_pw, "Purchase", "Head of Procurement", "Atelier Meridian", "+919845044556", "VR", "2026-11-11T10:30:00Z"),
-        ("u-purch-2", "org-meridian", "Sana Sheikh", "sana@ateliermeridian.in", demo_pw, "Purchase", "Senior Category Buyer", "Atelier Meridian", "+919845055667", "SS", "2026-11-12T11:00:00Z"),
-        ("u-client-1", "org-meridian", "Rohan Kapoor (Client)", "rohan@meridianhospitality.in", demo_pw, "Client", "Project Owner · Meridian Group", "Meridian Hospitality Group", "+919820011122", "RK", "2026-11-28T10:00:00Z"),
-        ("v-kalawood", "org-meridian", "KalaWood Architectural Joinery", "bids@kalawood.in", "", "Vendor", "Carpentry & Custom Millwork", "KalaWood Studio Pvt Ltd", "+919811122334", "KW", "2026-11-12T12:00:00Z"),
-        ("v-apex", "org-meridian", "Apex Modular & Joinery", "quotes@apexmodular.in", "", "Vendor", "Turnkey Millwork & Partitions", "Apex Modular Systems", "+919822233445", "AM", "2026-11-12T12:15:00Z"),
-        ("v-brassform", "org-meridian", "Brass & Form Bespoke", "sales@brassandform.in", "", "Vendor", "Bespoke Joinery & Metalwork", "Brass & Form Craft", "+919833344556", "BF", "2026-11-12T12:30:00Z"),
-        ("v-lumencraft", "org-meridian", "LumenCraft Architectural", "rfq@lumencraft.in", "", "Vendor", "Architectural Lighting & Controls", "LumenCraft India", "+919844455667", "LC", "2026-11-13T09:00:00Z"),
-        ("v-stoneterra", "org-meridian", "Stone & Terra Surfaces", "estimates@stoneterra.in", "", "Vendor", "Natural Stone & Terrazzo", "Stone & Terra Co.", "+919855566778", "ST", "2026-11-13T09:30:00Z"),
+        ("u-admin-1", "org-meridian", "Meera Nair", "meera@ateliermeridian.in", demo_pw, "Admin", "Principal Director", "Atelier Meridian", "+919845011223", "MN", json.dumps(default_permissions_for_role("Admin")), "2026-11-10T09:00:00Z"),
+        ("u-design-1", "org-meridian", "Aarav Kulkarni", "aarav@ateliermeridian.in", demo_pw, "Design & Techno-Commercial", "Lead Estimation Architect", "Atelier Meridian", "+919845022334", "AK", json.dumps(default_permissions_for_role("Design & Techno-Commercial")), "2026-11-10T09:15:00Z"),
+        ("u-design-2", "org-meridian", "Diya Menon", "diya@ateliermeridian.in", demo_pw, "Design & Techno-Commercial", "Senior QS & BOQ Specialist", "Atelier Meridian", "+919845033445", "DM", json.dumps(default_permissions_for_role("Design & Techno-Commercial")), "2026-11-11T10:00:00Z"),
+        ("u-purch-1", "org-meridian", "Vikramaditya Rao", "vikram@ateliermeridian.in", demo_pw, "Purchase", "Head of Procurement", "Atelier Meridian", "+919845044556", "VR", json.dumps(default_permissions_for_role("Purchase")), "2026-11-11T10:30:00Z"),
+        ("u-purch-2", "org-meridian", "Sana Sheikh", "sana@ateliermeridian.in", demo_pw, "Purchase", "Senior Category Buyer", "Atelier Meridian", "+919845055667", "SS", json.dumps(default_permissions_for_role("Purchase")), "2026-11-12T11:00:00Z"),
+        ("u-client-1", "org-meridian", "Rohan Kapoor (Client)", "rohan@meridianhospitality.in", demo_pw, "Client", "Project Owner · Meridian Group", "Meridian Hospitality Group", "+919820011122", "RK", json.dumps(default_permissions_for_role("Client")), "2026-11-28T10:00:00Z"),
+        ("v-kalawood", "org-meridian", "KalaWood Architectural Joinery", "bids@kalawood.in", demo_pw, "Vendor", "Carpentry & Custom Millwork", "KalaWood Studio Pvt Ltd", "+919811122334", "KW", json.dumps(default_permissions_for_role("Vendor")), "2026-11-12T12:00:00Z"),
+        ("v-apex", "org-meridian", "Apex Modular & Joinery", "quotes@apexmodular.in", demo_pw, "Vendor", "Turnkey Millwork & Partitions", "Apex Modular Systems", "+919822233445", "AM", json.dumps(default_permissions_for_role("Vendor")), "2026-11-12T12:15:00Z"),
+        ("v-brassform", "org-meridian", "Brass & Form Bespoke", "sales@brassandform.in", demo_pw, "Vendor", "Bespoke Joinery & Metalwork", "Brass & Form Craft", "+919833344556", "BF", json.dumps(default_permissions_for_role("Vendor")), "2026-11-12T12:30:00Z"),
+        ("v-lumencraft", "org-meridian", "LumenCraft Architectural", "rfq@lumencraft.in", demo_pw, "Vendor", "Architectural Lighting & Controls", "LumenCraft India", "+919844455667", "LC", json.dumps(default_permissions_for_role("Vendor")), "2026-11-13T09:00:00Z"),
+        ("v-stoneterra", "org-meridian", "Stone & Terra Surfaces", "estimates@stoneterra.in", demo_pw, "Vendor", "Natural Stone & Terrazzo", "Stone & Terra Co.", "+919855566778", "ST", json.dumps(default_permissions_for_role("Vendor")), "2026-11-13T09:30:00Z"),
         # Second tenant (Single-Client workspace)
-        ("u-kora-admin", "org-kora", "Ananya Deshmukh", "ananya@korahospitality.in", demo_pw, "Admin", "Head of Projects", "Kora Hospitality", "+919820199887", "AD", "2026-12-01T09:05:00Z"),
-        ("v-kora-stone", "org-kora", "Stone & Terra Surfaces", "estimates@stoneterra.in", "", "Vendor", "Natural Stone & Terrazzo", "Stone & Terra Co.", "+919855566778", "ST", "2026-12-01T09:10:00Z"),
+        ("u-kora-admin", "org-kora", "Ananya Deshmukh", "ananya@korahospitality.in", demo_pw, "Admin", "Head of Projects", "Kora Hospitality", "+919820199887", "AD", json.dumps(default_permissions_for_role("Admin")), "2026-12-01T09:05:00Z"),
+        ("v-kora-stone", "org-kora", "Stone & Terra Surfaces", "estimates@stoneterra.in", demo_pw, "Vendor", "Natural Stone & Terrazzo", "Stone & Terra Co.", "+919855566778", "ST", json.dumps(default_permissions_for_role("Vendor")), "2026-12-01T09:10:00Z"),
     ]
     cur.executemany(
-        "INSERT INTO users (id, org_id, name, email, password_hash, role, specialty, company, phone, avatar_initials, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO users (id, org_id, name, email, password_hash, role, specialty, company, phone, avatar_initials, permissions_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         users,
     )
 
@@ -400,6 +413,19 @@ def _seed_data(cur: sqlite3.Cursor) -> None:
         "INSERT INTO audit_logs (id, org_id, actor_name, action, details, created_at) VALUES (?, ?, ?, ?, ?, ?)",
         ("aud-1", "org-meridian", "Meera Nair", "org_created", "Initialized Multi-Client Studio subscription and Client Portal.", "2026-11-10T09:00:00Z"),
     )
+
+
+def decode_user_dict(d: Dict[str, Any]) -> Dict[str, Any]:
+    raw_perms = d.pop("permissions_json", None)
+    if raw_perms:
+        try:
+            d["permissions"] = json.loads(raw_perms)
+        except Exception:
+            d["permissions"] = default_permissions_for_role(d.get("role", ""))
+    elif "permissions" not in d:
+        d["permissions"] = default_permissions_for_role(d.get("role", ""))
+    d.pop("password_hash", None)
+    return d
 
 
 def row_to_dict(row: sqlite3.Row) -> Dict[str, Any]:

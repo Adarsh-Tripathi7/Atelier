@@ -19,7 +19,14 @@ from boq_engine import (
     parse_filled_rfq_excel,
     validate_rows,
 )
-from db import get_conn, init_db, row_to_dict, rows_to_dicts
+from db import (
+    decode_user_dict,
+    default_permissions_for_role,
+    get_conn,
+    init_db,
+    row_to_dict,
+    rows_to_dicts,
+)
 from integrations import (
     create_payment_checkout,
     gemini_extract_boq,
@@ -184,11 +191,16 @@ class UserCreate(BaseModel):
     company: str = "Atelier Meridian"
     phone: str = ""
     password: str = ""
+    permissions: Optional[List[str]] = None
     org_id: str = "org-meridian"
 
 
 class UserPasswordUpdate(BaseModel):
     password: str
+
+
+class UserPermissionsUpdate(BaseModel):
+    permissions: List[str]
 
 
 class ProjectCreate(BaseModel):
@@ -344,12 +356,15 @@ def _bootstrap_for_org(org_id: Optional[str] = None, project_id: Optional[str] =
     active_org = next((o for o in orgs if o["id"] == org_id), orgs[0] if orgs else None)
     oid = active_org["id"] if active_org else "org-meridian"
 
-    users = rows_to_dicts(
-        conn.execute(
-            "SELECT id, org_id, name, email, role, specialty, company, phone, avatar_initials, created_at FROM users WHERE org_id = ? ORDER BY created_at ASC",
-            (oid,),
-        ).fetchall()
-    )
+    users = [
+        decode_user_dict(u)
+        for u in rows_to_dicts(
+            conn.execute(
+                "SELECT id, org_id, name, email, role, specialty, company, phone, avatar_initials, permissions_json, created_at FROM users WHERE org_id = ? ORDER BY created_at ASC",
+                (oid,),
+            ).fetchall()
+        )
+    ]
     projects = rows_to_dicts(
         conn.execute("SELECT * FROM projects WHERE org_id = ? ORDER BY created_at ASC", (oid,)).fetchall()
     )
@@ -446,9 +461,10 @@ def signup(payload: SignupPayload) -> Dict[str, Any]:
 
     uid = f"u-{uuid.uuid4().hex[:8]}"
     initials = "".join(p[0].upper() for p in admin_name.split() if p)[:2] or "AD"
+    admin_perms = default_permissions_for_role("Admin")
     conn.execute(
-        "INSERT INTO users (id, org_id, name, email, password_hash, role, specialty, company, phone, avatar_initials, created_at) VALUES (?, ?, ?, ?, ?, 'Admin', 'Workspace Owner', ?, '', ?, ?)",
-        (uid, oid, admin_name, email, hash_password(payload.password), org_name, initials, created),
+        "INSERT INTO users (id, org_id, name, email, password_hash, role, specialty, company, phone, avatar_initials, permissions_json, created_at) VALUES (?, ?, ?, ?, ?, 'Admin', 'Workspace Owner', ?, '', ?, ?, ?)",
+        (uid, oid, admin_name, email, hash_password(payload.password), org_name, initials, json.dumps(admin_perms), created),
     )
 
     # Create a starter project automatically
@@ -462,14 +478,17 @@ def signup(payload: SignupPayload) -> Dict[str, Any]:
     conn.close()
 
     token = create_token({"user_id": uid, "org_id": oid, "role": "Admin", "email": email})
-    user_obj = {"id": uid, "org_id": oid, "name": admin_name, "email": email, "role": "Admin", "specialty": "Workspace Owner", "company": org_name, "avatar_initials": initials, "created_at": created}
+    user_obj = {"id": uid, "org_id": oid, "name": admin_name, "email": email, "role": "Admin", "specialty": "Workspace Owner", "company": org_name, "avatar_initials": initials, "permissions": admin_perms, "created_at": created}
     return {"token": token, "user": user_obj, "bootstrap": _bootstrap_for_org(org_id=oid, project_id=pid)}
 
 
 @app.post("/api/auth/login")
 def login(payload: LoginPayload) -> Dict[str, Any]:
     conn = get_conn()
-    user = conn.execute("SELECT * FROM users WHERE LOWER(email) = LOWER(?)", (payload.email.strip(),)).fetchone()
+    user = conn.execute(
+        "SELECT * FROM users WHERE LOWER(email) = LOWER(?) ORDER BY created_at ASC LIMIT 1",
+        (payload.email.strip(),),
+    ).fetchone()
     conn.close()
     if not user:
         raise HTTPException(status_code=401, detail="Invalid email or password.")
@@ -478,8 +497,7 @@ def login(payload: LoginPayload) -> Dict[str, Any]:
         raise HTTPException(status_code=401, detail="Invalid email or password.")
 
     token = create_token({"user_id": u["id"], "org_id": u["org_id"], "role": u["role"], "email": u["email"]})
-    u.pop("password_hash", None)
-    return {"token": token, "user": u, "bootstrap": _bootstrap_for_org(org_id=u["org_id"])}
+    return {"token": token, "user": decode_user_dict(u), "bootstrap": _bootstrap_for_org(org_id=u["org_id"])}
 
 
 @app.post("/api/auth/forgot-password")
@@ -519,8 +537,7 @@ def reset_password(payload: ResetPasswordPayload) -> Dict[str, Any]:
     conn.close()
 
     token = create_token({"user_id": user["id"], "org_id": user["org_id"], "role": user["role"], "email": user["email"]})
-    user.pop("password_hash", None)
-    return {"token": token, "user": user, "bootstrap": _bootstrap_for_org(org_id=user["org_id"])}
+    return {"token": token, "user": decode_user_dict(user), "bootstrap": _bootstrap_for_org(org_id=user["org_id"])}
 
 
 @app.post("/api/auth/google")
@@ -544,8 +561,7 @@ def google_auth(payload: GoogleAuthPayload) -> Dict[str, Any]:
         u = row_to_dict(existing)
         conn.close()
         token = create_token({"user_id": u["id"], "org_id": u["org_id"], "role": u["role"], "email": u["email"]})
-        u.pop("password_hash", None)
-        return {"token": token, "user": u, "bootstrap": _bootstrap_for_org(org_id=u["org_id"])}
+        return {"token": token, "user": decode_user_dict(u), "bootstrap": _bootstrap_for_org(org_id=u["org_id"])}
 
     conn.close()
     # Auto-provision a new subscriber workspace for first-time Google sign-in
@@ -913,20 +929,19 @@ def create_user(payload: UserCreate) -> Dict[str, Any]:
     uid = f"u-{uuid.uuid4().hex[:8]}"
     initials = "".join(p[0].upper() for p in payload.name.strip().split() if p)[:2] or "TM"
     created = now_iso()
-    pw_hash = ""
-    if payload.role != "Vendor":
-        raw_pw = payload.password.strip() or "atelier2026"
-        if len(raw_pw) < 6:
-            conn.close()
-            raise HTTPException(status_code=400, detail="Team member password must be at least 6 characters.")
-        pw_hash = hash_password(raw_pw)
+    raw_pw = payload.password.strip() or "atelier2026"
+    if len(raw_pw) < 6:
+        conn.close()
+        raise HTTPException(status_code=400, detail="Member password must be at least 6 characters.")
+    pw_hash = hash_password(raw_pw)
+    perms = payload.permissions if payload.permissions is not None else default_permissions_for_role(payload.role)
     conn.execute(
-        "INSERT INTO users (id, org_id, name, email, password_hash, role, specialty, company, phone, avatar_initials, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-        (uid, payload.org_id, payload.name.strip(), email, pw_hash, payload.role, payload.specialty.strip(), payload.company.strip(), payload.phone.strip(), initials, created),
+        "INSERT INTO users (id, org_id, name, email, password_hash, role, specialty, company, phone, avatar_initials, permissions_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        (uid, payload.org_id, payload.name.strip(), email, pw_hash, payload.role, payload.specialty.strip(), payload.company.strip(), payload.phone.strip(), initials, json.dumps(perms), created),
     )
     _log_audit(conn, payload.org_id, "Admin", "user_onboarded", f"Added {payload.name.strip()} ({payload.role}).")
     conn.commit()
-    user = row_to_dict(conn.execute("SELECT id, org_id, name, email, role, specialty, company, phone, avatar_initials, created_at FROM users WHERE id = ?", (uid,)).fetchone())
+    user = decode_user_dict(row_to_dict(conn.execute("SELECT id, org_id, name, email, role, specialty, company, phone, avatar_initials, permissions_json, created_at FROM users WHERE id = ?", (uid,)).fetchone()))
     conn.close()
     return user
 
@@ -942,15 +957,119 @@ def update_user_password(user_id: str, payload: UserPasswordUpdate) -> Dict[str,
         conn.close()
         raise HTTPException(status_code=404, detail="Team member not found.")
     user = row_to_dict(user_row)
-    if user["role"] == "Vendor":
-        conn.close()
-        raise HTTPException(status_code=400, detail="Vendors use RFQ magic links and do not have workspace login passwords.")
     _require_active_access(conn, user["org_id"])
     conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(raw_pw), user_id))
     _log_audit(conn, user["org_id"], "Admin", "user_password_updated", f"Updated login password for {user['name']} ({user['email']}).")
     conn.commit()
     conn.close()
     return {"ok": True}
+
+
+@app.post("/api/users/{user_id}/permissions")
+def update_user_permissions(user_id: str, payload: UserPermissionsUpdate) -> Dict[str, Any]:
+    conn = get_conn()
+    user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not user_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Team member not found.")
+    user = row_to_dict(user_row)
+    _require_active_access(conn, user["org_id"])
+    clean_perms = list(dict.fromkeys([p.strip() for p in payload.permissions if p.strip()]))
+    conn.execute("UPDATE users SET permissions_json = ? WHERE id = ?", (json.dumps(clean_perms), user_id))
+    _log_audit(conn, user["org_id"], "Admin", "user_permissions_updated", f"Updated permissions for {user['name']} ({len(clean_perms)} granted).")
+    conn.commit()
+    updated = decode_user_dict(
+        row_to_dict(
+            conn.execute(
+                "SELECT id, org_id, name, email, role, specialty, company, phone, avatar_initials, permissions_json, created_at FROM users WHERE id = ?",
+                (user_id,),
+            ).fetchone()
+        )
+    )
+    conn.close()
+    return updated
+
+
+@app.get("/api/vendor/rfqs")
+def vendor_all_rfqs(org_id: str = "org-meridian") -> List[Dict[str, Any]]:
+    """Returns EVERY RFQ across ALL projects of the business with all bids and live Best Bid (L1) metrics."""
+    conn = get_conn()
+    rfq_rows = rows_to_dicts(
+        conn.execute(
+            """SELECT r.*, p.name as project_name, p.client as client_name
+               FROM rfqs r JOIN projects p ON r.project_id = p.id
+               WHERE r.org_id = ?
+               ORDER BY r.created_at DESC""",
+            (org_id,),
+        ).fetchall()
+    )
+    result: List[Dict[str, Any]] = []
+    for r in rfq_rows:
+        pkg_ids = json.loads(r.get("package_ids_json") or "[]")
+        vendor_ids = json.loads(r.get("vendor_ids_json") or "[]")
+        boq_items: List[Dict[str, Any]] = []
+        if pkg_ids:
+            placeholders = ",".join(["?"] * len(pkg_ids))
+            boq_items = rows_to_dicts(
+                conn.execute(
+                    f"SELECT * FROM boq_items WHERE package_id IN ({placeholders}) ORDER BY row_number ASC",
+                    tuple(pkg_ids),
+                ).fetchall()
+            )
+        quotes = rows_to_dicts(
+            conn.execute(
+                """SELECT q.*, u.name as vendor_name, u.avatar_initials as vendor_initials, u.specialty as vendor_specialty
+                   FROM quotes q JOIN users u ON q.vendor_id = u.id
+                   WHERE q.rfq_id = ? ORDER BY q.submitted_at DESC""",
+                (r["id"],),
+            ).fetchall()
+        )
+        for q in quotes:
+            q["items"] = rows_to_dicts(
+                conn.execute("SELECT * FROM quote_items WHERE quote_id = ?", (q["id"],)).fetchall()
+            )
+        latest_quotes = [q for q in quotes if q["is_latest"] == 1]
+        best_overall = min(latest_quotes, key=lambda x: x["total_amount"]) if latest_quotes else None
+        best_line_rates: Dict[str, Dict[str, Any]] = {}
+        for item in boq_items:
+            bid = item["id"]
+            candidates = []
+            for q in latest_quotes:
+                for qi in q["items"]:
+                    if qi["boq_item_id"] == bid and qi["unit_rate"] > 0:
+                        candidates.append({
+                            "rate": qi["unit_rate"],
+                            "vendor_id": q["vendor_id"],
+                            "vendor_name": q["vendor_name"],
+                            "lead_time_days": qi["lead_time_days"],
+                        })
+            if candidates:
+                best_line_rates[bid] = min(candidates, key=lambda c: c["rate"])
+
+        result.append({
+            "id": r["id"],
+            "org_id": r["org_id"],
+            "project_id": r["project_id"],
+            "project_name": r["project_name"],
+            "client_name": r["client_name"],
+            "rfq_code": r["rfq_code"],
+            "title": r["title"],
+            "package_ids": pkg_ids,
+            "vendor_ids": vendor_ids,
+            "due_date": r["due_date"],
+            "status": r["status"],
+            "notes": r["notes"],
+            "created_at": r["created_at"],
+            "boq_items": boq_items,
+            "quotes": quotes,
+            "best_overall_quote_id": best_overall["id"] if best_overall else None,
+            "best_overall_amount": best_overall["total_amount"] if best_overall else None,
+            "best_overall_vendor_id": best_overall["vendor_id"] if best_overall else None,
+            "best_overall_vendor_name": best_overall["vendor_name"] if best_overall else None,
+            "best_line_rates": best_line_rates,
+        })
+    conn.close()
+    return result
 
 
 @app.post("/api/projects")
