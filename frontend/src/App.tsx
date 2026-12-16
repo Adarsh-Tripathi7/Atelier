@@ -323,7 +323,7 @@ export function App() {
     }
     if (isolatedError || !isolatedClient) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#ffffff] p-6">
+        <div className="flex min-h-screen items-center justify-center bg-[#faebd7] p-6">
           <div className="max-w-md rounded-2xl border border-[#c13515]/30 bg-white p-8 text-center surface-float">
             <Lock className="mx-auto h-8 w-8 text-[#c13515]" />
             <h1 className="mt-4 text-[22px] font-semibold text-[#141413]">
@@ -332,6 +332,15 @@ export function App() {
             <p className="mt-2 text-[14px] text-[#5e5d59]">
               {isolatedError || 'Invalid or expired Client Portal link. Request an updated link from your interior studio.'}
             </p>
+            <button
+              type="button"
+              onClick={() => {
+                window.location.href = window.location.pathname;
+              }}
+              className="pressable mt-6 inline-flex h-10 items-center justify-center rounded-full bg-[#141413] px-5 text-[13px] font-medium text-white hover:bg-[#30302e]"
+            >
+              Return to Atelier Sign In
+            </button>
           </div>
         </div>
       );
@@ -378,7 +387,7 @@ export function App() {
     }
     if (isolatedError || !isolatedVendor) {
       return (
-        <div className="flex min-h-screen items-center justify-center bg-[#ffffff] p-6">
+        <div className="flex min-h-screen items-center justify-center bg-[#faebd7] p-6">
           <div className="max-w-md rounded-2xl border border-[#c13515]/30 bg-white p-8 text-center surface-float">
             <Lock className="mx-auto h-8 w-8 text-[#c13515]" />
             <h1 className="mt-4 text-[22px] font-semibold text-[#141413]">
@@ -387,6 +396,18 @@ export function App() {
             <p className="mt-2 text-[14px] text-[#5e5d59]">
               {isolatedError || 'Please request a fresh RFQ link from the procurement team.'}
             </p>
+            <p className="mt-2 text-[12px] text-[#87867f]">
+              Note: On static GitHub Pages mode, vendor invite links open inside the same browser where the RFQ was created.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                window.location.href = window.location.pathname;
+              }}
+              className="pressable mt-6 inline-flex h-10 items-center justify-center rounded-full bg-[#141413] px-5 text-[13px] font-medium text-white hover:bg-[#30302e]"
+            >
+              Return to Atelier Sign In
+            </button>
           </div>
         </div>
       );

@@ -397,19 +397,29 @@ function seedState(): LocalDbState {
   };
 }
 
+function migrateParsedState(parsed: LocalDbState, seeded: LocalDbState): LocalDbState {
+  if (!Array.isArray(parsed.payments) || parsed.payments.length === 0) {
+    parsed.payments = seeded.payments;
+  }
+  parsed.organizations.forEach((o) => {
+    if (o.access_granted === undefined) {
+      o.access_granted = o.subscription_status === 'active' || o.subscription_status === 'trialing' ? 1 : 0;
+    }
+    if (o.subscription_status === 'trialing') {
+      o.subscription_status = 'active';
+    }
+    if (o.current_period_end === undefined) o.current_period_end = '2027-01-15T00:00:00Z';
+    if (o.last_payment_ref === undefined) o.last_payment_ref = '';
+  });
+  return parsed;
+}
+
 function loadState(): LocalDbState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
+    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('atelier_rfq_gh_pages_v2');
     if (raw) {
-      const parsed = JSON.parse(raw) as LocalDbState;
-      if (!Array.isArray(parsed.payments)) parsed.payments = [];
-      parsed.organizations.forEach((o) => {
-        if (o.access_granted === undefined) {
-          o.access_granted = o.subscription_status === 'active' || o.subscription_status === 'trialing' ? 1 : 0;
-        }
-        if (o.current_period_end === undefined) o.current_period_end = '2027-01-15T00:00:00Z';
-        if (o.last_payment_ref === undefined) o.last_payment_ref = '';
-      });
+      const parsed = migrateParsedState(JSON.parse(raw) as LocalDbState, seedState());
+      saveState(parsed);
       return parsed;
     }
   } catch {
