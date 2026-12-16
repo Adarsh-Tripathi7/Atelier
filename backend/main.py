@@ -279,6 +279,40 @@ class SelectionCreate(BaseModel):
     awards: List[SelectionItem]
 
 
+class PoAckPayload(BaseModel):
+    vendor_id: str
+    note: str = ""
+
+
+def _create_notification(
+    conn: Any,
+    org_id: str,
+    recipient_user_id: str,
+    recipient_role: str,
+    category: str,
+    title: str,
+    message: str,
+    target_tab: str = "",
+    link_ref: str = "",
+) -> str:
+    nid = f"ntf-{uuid.uuid4().hex[:8]}"
+    conn.execute(
+        """INSERT INTO notifications
+        (id, org_id, recipient_user_id, recipient_role, category, title, message, target_tab, link_ref, is_read, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?)""",
+        (nid, org_id, recipient_user_id, recipient_role, category, title, message, target_tab, link_ref, now_iso()),
+    )
+    return nid
+
+
+def _attach_po_items(conn: Any, pos: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
+    for po in pos:
+        po["items"] = rows_to_dicts(
+            conn.execute("SELECT * FROM purchase_order_items WHERE po_id = ? ORDER BY id ASC", (po["id"],)).fetchall()
+        )
+    return pos
+
+
 # --- Helper Builders ---
 
 def _build_project_bundle(project_id: str) -> Dict[str, Any]:
@@ -326,6 +360,18 @@ def _build_project_bundle(project_id: str) -> Dict[str, Any]:
             (project_id,),
         ).fetchall()
     )
+    purchase_orders = _attach_po_items(
+        conn,
+        rows_to_dicts(
+            conn.execute(
+                """SELECT po.*, pr.name as project_name, pr.location as project_location
+                   FROM purchase_orders po
+                   JOIN projects pr ON po.project_id = pr.id
+                   WHERE po.project_id = ? ORDER BY po.issued_at DESC""",
+                (project_id,),
+            ).fetchall()
+        ),
+    )
 
     error_report = [
         {
@@ -347,6 +393,7 @@ def _build_project_bundle(project_id: str) -> Dict[str, Any]:
         "error_report": error_report,
         "rfqs": rfqs,
         "selections": selections,
+        "purchase_orders": purchase_orders,
     }
 
 
@@ -1657,22 +1704,160 @@ def select_vendors(project_id: str, payload: SelectionCreate) -> Dict[str, Any]:
     proj = row_to_dict(proj_row)
     org_id = proj["org_id"]
     _require_active_access(conn, org_id)
+
+    rfq_row = conn.execute("SELECT * FROM rfqs WHERE id = ?", (payload.rfq_id,)).fetchone()
+    rfq_code = rfq_row["rfq_code"] if rfq_row else payload.rfq_id
+
     conn.execute("DELETE FROM selections WHERE rfq_id = ?", (payload.rfq_id,))
+    conn.execute("DELETE FROM purchase_orders WHERE rfq_id = ?", (payload.rfq_id,))
     selected_at = now_iso()
 
+    awards_by_vendor: Dict[str, List[SelectionItem]] = {}
     for aw in payload.awards:
         sid = f"sel-{uuid.uuid4().hex[:8]}"
         conn.execute(
             """INSERT INTO selections
             (id, org_id, project_id, rfq_id, mode, package_id, boq_item_id, vendor_id, quote_id, awarded_amount, selected_at, handoff_status)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ready_for_external_po')""",
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'po_issued')""",
             (sid, org_id, project_id, payload.rfq_id, payload.mode, aw.package_id, aw.boq_item_id, aw.vendor_id, aw.quote_id, aw.awarded_amount, selected_at),
         )
         conn.execute("UPDATE packages SET status = 'awarded' WHERE id = ?", (aw.package_id,))
+        awards_by_vendor.setdefault(aw.vendor_id, []).append(aw)
+
+    project_boq = rows_to_dicts(
+        conn.execute("SELECT * FROM boq_items WHERE project_id = ? ORDER BY row_number ASC", (project_id,)).fetchall()
+    )
+    boq_by_id = {b["id"]: b for b in project_boq}
+
+    for vendor_id, vendor_awards in awards_by_vendor.items():
+        v_row = conn.execute("SELECT id, name, email, company FROM users WHERE id = ?", (vendor_id,)).fetchone()
+        vendor_name = v_row["name"] if v_row else vendor_id
+        vendor_email = v_row["email"] if v_row else ""
+        vendor_company = v_row["company"] if v_row else ""
+
+        quote_ids = list({aw.quote_id for aw in vendor_awards if aw.quote_id})
+        q_items_map: Dict[Tuple[str, str], Dict[str, Any]] = {}
+        gst_percent = 18.0
+        for qid in quote_ids:
+            q_row = conn.execute("SELECT gst_percent FROM quotes WHERE id = ?", (qid,)).fetchone()
+            if q_row and q_row["gst_percent"] is not None:
+                gst_percent = float(q_row["gst_percent"])
+            for qi in rows_to_dicts(conn.execute("SELECT * FROM quote_items WHERE quote_id = ?", (qid,)).fetchall()):
+                q_items_map[(qid, qi["boq_item_id"])] = qi
+
+        po_items: List[Dict[str, Any]] = []
+        seen_boq_ids = set()
+        for aw in vendor_awards:
+            if aw.boq_item_id and aw.boq_item_id in boq_by_id:
+                target_items = [boq_by_id[aw.boq_item_id]]
+            else:
+                target_items = [b for b in project_boq if b["package_id"] == aw.package_id]
+
+            for b in target_items:
+                if b["id"] in seen_boq_ids:
+                    continue
+                seen_boq_ids.add(b["id"])
+                qi = q_items_map.get((aw.quote_id, b["id"]))
+                qty = float(b.get("quantity") or 1.0)
+                unit_rate = float(qi["unit_rate"]) if qi else round(float(aw.awarded_amount) / max(qty, 1.0), 2)
+                lead_time = int(qi["lead_time_days"]) if qi else 14
+                line_total = round(qty * unit_rate, 2)
+                po_items.append(
+                    {
+                        "package_id": b["package_id"],
+                        "boq_item_id": b["id"],
+                        "item_code": b["item_code"],
+                        "description": b["description"],
+                        "specification": b.get("specification") or "",
+                        "quantity": qty,
+                        "unit": b.get("unit") or "Nos",
+                        "unit_rate": unit_rate,
+                        "line_total": line_total,
+                        "lead_time_days": lead_time,
+                    }
+                )
+
+        subtotal = round(sum(it["line_total"] for it in po_items), 2) if po_items else round(sum(float(a.awarded_amount) for a in vendor_awards), 2)
+        gst_amount = round(subtotal * gst_percent / 100.0, 2)
+        total_amount = round(subtotal + gst_amount, 2)
+
+        po_count = conn.execute("SELECT COUNT(*) FROM purchase_orders").fetchone()[0]
+        po_number = f"PO-2026-{100 + po_count + 1}"
+        while conn.execute("SELECT 1 FROM purchase_orders WHERE po_number = ?", (po_number,)).fetchone():
+            po_count += 1
+            po_number = f"PO-2026-{100 + po_count + 1}"
+
+        po_id = f"po-{uuid.uuid4().hex[:8]}"
+        conn.execute(
+            """INSERT INTO purchase_orders
+            (id, org_id, project_id, rfq_id, rfq_code, po_number, vendor_id, vendor_name, vendor_email, vendor_company, subtotal, gst_percent, gst_amount, total_amount, status, notes, issued_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'issued', ?, ?)""",
+            (
+                po_id,
+                org_id,
+                project_id,
+                payload.rfq_id,
+                rfq_code,
+                po_number,
+                vendor_id,
+                vendor_name,
+                vendor_email,
+                vendor_company,
+                subtotal,
+                gst_percent,
+                gst_amount,
+                total_amount,
+                f"Auto-issued from {payload.mode} award on {rfq_code}",
+                selected_at,
+            ),
+        )
+        for pi in po_items:
+            conn.execute(
+                """INSERT INTO purchase_order_items
+                (id, po_id, package_id, boq_item_id, item_code, description, specification, quantity, unit, unit_rate, line_total, lead_time_days)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    f"poi-{uuid.uuid4().hex[:8]}",
+                    po_id,
+                    pi["package_id"],
+                    pi["boq_item_id"],
+                    pi["item_code"],
+                    pi["description"],
+                    pi["specification"],
+                    pi["quantity"],
+                    pi["unit"],
+                    pi["unit_rate"],
+                    pi["line_total"],
+                    pi["lead_time_days"],
+                ),
+            )
+
+        _create_notification(
+            conn,
+            org_id,
+            vendor_id,
+            "Vendor",
+            "po_issued",
+            f"Purchase Order {po_number} Issued",
+            f"{proj['name']} awarded {po_number} (Rs.{total_amount:,.0f} incl. GST) for {rfq_code}. Open My Purchase Orders to download & acknowledge.",
+            "vendor_portal",
+            po_id,
+        )
+        _create_notification(
+            conn,
+            org_id,
+            "",
+            "Purchase",
+            "po_dispatched",
+            f"{po_number} Sent to {vendor_name}",
+            f"Issued {po_number} for {proj['name']} ({rfq_code}) totaling Rs.{total_amount:,.0f} incl. GST.",
+            "rfqs",
+            po_id,
+        )
 
     conn.execute("UPDATE rfqs SET status = 'awarded' WHERE id = ?", (payload.rfq_id,))
-    conn.execute("UPDATE projects SET status = 'Vendor Selected (PO Outside Scope)' WHERE id = ?", (project_id,))
-    _log_audit(conn, org_id, "Purchase", "vendor_selected", f"Confirmed {payload.mode} vendor selection for RFQ {payload.rfq_id}.")
+    conn.execute("UPDATE projects SET status = 'Purchase Order Issued' WHERE id = ?", (project_id,))
+    _log_audit(conn, org_id, "Purchase", "vendor_selected", f"Confirmed {payload.mode} vendor selection & issued {len(awards_by_vendor)} PO(s) for {rfq_code}.")
     conn.commit()
     conn.close()
     return _build_project_bundle(project_id)
@@ -1724,3 +1909,163 @@ def get_price_history(org_id: str = "org-meridian", q: str = "") -> List[Dict[st
         rows = rows_to_dicts(conn.execute("SELECT * FROM price_history WHERE org_id = ? ORDER BY recorded_at DESC", (org_id,)).fetchall())
     conn.close()
     return rows
+
+
+# --- Purchase Orders & Notifications ---
+
+
+@app.get("/api/purchase-orders")
+def list_purchase_orders(
+    org_id: str = "org-meridian",
+    vendor_id: Optional[str] = None,
+    project_id: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    conn = get_conn()
+    clauses = ["po.org_id = ?"]
+    params: List[Any] = [org_id]
+    if vendor_id:
+        clauses.append("po.vendor_id = ?")
+        params.append(vendor_id)
+    if project_id:
+        clauses.append("po.project_id = ?")
+        params.append(project_id)
+    sql = f"""SELECT po.*, pr.name as project_name, pr.location as project_location
+              FROM purchase_orders po
+              JOIN projects pr ON po.project_id = pr.id
+              WHERE {' AND '.join(clauses)}
+              ORDER BY po.issued_at DESC"""
+    pos = _attach_po_items(conn, rows_to_dicts(conn.execute(sql, params).fetchall()))
+    conn.close()
+    return pos
+
+
+@app.get("/api/purchase-orders/{po_id}/po.xlsx")
+def download_po_excel(po_id: str) -> Response:
+    from boq_engine import generate_po_excel
+
+    conn = get_conn()
+    po_row = conn.execute("SELECT * FROM purchase_orders WHERE id = ?", (po_id,)).fetchone()
+    if not po_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Purchase Order not found.")
+    po = _attach_po_items(conn, [row_to_dict(po_row)])[0]
+    org = row_to_dict(conn.execute("SELECT * FROM organizations WHERE id = ?", (po["org_id"],)).fetchone())
+    proj = row_to_dict(conn.execute("SELECT * FROM projects WHERE id = ?", (po["project_id"],)).fetchone())
+    conn.close()
+
+    content = generate_po_excel(po, org, proj)
+    return Response(
+        content=content,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": f'attachment; filename="{po["po_number"]}.xlsx"'},
+    )
+
+
+@app.post("/api/purchase-orders/{po_id}/acknowledge")
+def acknowledge_purchase_order(po_id: str, payload: PoAckPayload) -> Dict[str, Any]:
+    conn = get_conn()
+    po_row = conn.execute("SELECT * FROM purchase_orders WHERE id = ?", (po_id,)).fetchone()
+    if not po_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Purchase Order not found.")
+    po = row_to_dict(po_row)
+    if payload.vendor_id and po["vendor_id"] != payload.vendor_id:
+        conn.close()
+        raise HTTPException(status_code=403, detail="Only the awarded vendor can acknowledge this PO.")
+
+    ack_at = now_iso()
+    note = payload.note.strip() or "Order accepted & delivery schedule confirmed."
+    conn.execute(
+        "UPDATE purchase_orders SET status = 'acknowledged', acknowledged_at = ?, vendor_note = ? WHERE id = ?",
+        (ack_at, note, po_id),
+    )
+    _create_notification(
+        conn,
+        po["org_id"],
+        "",
+        "Purchase",
+        "po_acknowledged",
+        f"{po['po_number']} Acknowledged by {po['vendor_name']}",
+        f"{po['vendor_name']} acknowledged {po['po_number']} ({po['rfq_code']}): {note}",
+        "rfqs",
+        po_id,
+    )
+    _log_audit(conn, po["org_id"], po["vendor_name"], "po_acknowledged", f"Acknowledged {po['po_number']}: {note}")
+    conn.commit()
+    updated = _attach_po_items(
+        conn,
+        rows_to_dicts(
+            conn.execute(
+                """SELECT po.*, pr.name as project_name, pr.location as project_location
+                   FROM purchase_orders po
+                   JOIN projects pr ON po.project_id = pr.id
+                   WHERE po.id = ?""",
+                (po_id,),
+            ).fetchall()
+        ),
+    )[0]
+    conn.close()
+    return updated
+
+
+@app.get("/api/notifications")
+def list_notifications(
+    org_id: str = "org-meridian",
+    user_id: str = "",
+    role: str = "",
+) -> List[Dict[str, Any]]:
+    conn = get_conn()
+    if role == "Vendor":
+        rows = rows_to_dicts(
+            conn.execute(
+                "SELECT * FROM notifications WHERE org_id = ? AND recipient_user_id = ? ORDER BY created_at DESC LIMIT 40",
+                (org_id, user_id),
+            ).fetchall()
+        )
+    elif role == "Admin":
+        rows = rows_to_dicts(
+            conn.execute(
+                "SELECT * FROM notifications WHERE org_id = ? AND (recipient_user_id = ? OR (recipient_user_id = '' AND recipient_role != 'Vendor')) ORDER BY created_at DESC LIMIT 40",
+                (org_id, user_id),
+            ).fetchall()
+        )
+    else:
+        rows = rows_to_dicts(
+            conn.execute(
+                "SELECT * FROM notifications WHERE org_id = ? AND (recipient_user_id = ? OR (recipient_user_id = '' AND (recipient_role = '' OR recipient_role = ?))) ORDER BY created_at DESC LIMIT 40",
+                (org_id, user_id, role),
+            ).fetchall()
+        )
+    conn.close()
+    for r in rows:
+        r["is_read"] = bool(r["is_read"])
+    return rows
+
+
+@app.post("/api/notifications/{notif_id}/read")
+def mark_notification_read(notif_id: str) -> Dict[str, Any]:
+    conn = get_conn()
+    conn.execute("UPDATE notifications SET is_read = 1 WHERE id = ?", (notif_id,))
+    conn.commit()
+    conn.close()
+    return {"ok": True}
+
+
+@app.post("/api/notifications/read-all")
+def mark_all_notifications_read(org_id: str = "org-meridian", user_id: str = "", role: str = "") -> Dict[str, Any]:
+    conn = get_conn()
+    if role == "Vendor":
+        conn.execute("UPDATE notifications SET is_read = 1 WHERE org_id = ? AND recipient_user_id = ?", (org_id, user_id))
+    elif role == "Admin":
+        conn.execute(
+            "UPDATE notifications SET is_read = 1 WHERE org_id = ? AND (recipient_user_id = ? OR (recipient_user_id = '' AND recipient_role != 'Vendor'))",
+            (org_id, user_id),
+        )
+    else:
+        conn.execute(
+            "UPDATE notifications SET is_read = 1 WHERE org_id = ? AND (recipient_user_id = ? OR (recipient_user_id = '' AND (recipient_role = '' OR recipient_role = ?)))",
+            (org_id, user_id, role),
+        )
+    conn.commit()
+    conn.close()
+    return {"ok": True}

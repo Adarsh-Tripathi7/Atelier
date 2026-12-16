@@ -526,3 +526,125 @@ def parse_filled_rfq_excel(file_bytes: bytes) -> Dict[str, Any]:
         raise ValueError(f"Detected {rfq_code}, but no filled Unit Rate values were found in the Excel rows.")
 
     return {"rfq_code": rfq_code, "items": captured_items}
+
+
+def generate_po_excel(po: Dict[str, Any], org: Dict[str, Any], project: Dict[str, Any]) -> bytes:
+    """Generate a formatted official Purchase Order Excel workbook for studio & vendor."""
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.title = "Purchase_Order"
+
+    dark_fill = PatternFill(start_color="141413", end_color="141413", fill_type="solid")
+    oat_fill = PatternFill(start_color="F5F4ED", end_color="F5F4ED", fill_type="solid")
+    green_fill = PatternFill(start_color="EEF7F2", end_color="EEF7F2", fill_type="solid")
+    title_font = Font(name="Calibri", size=14, bold=True, color="FAF9F5")
+    label_font = Font(name="Calibri", size=10, bold=True, color="5E5D59")
+    val_font = Font(name="Calibri", size=11, bold=True, color="141413")
+    header_font = Font(name="Calibri", size=10, bold=True, color="FAF9F5")
+    thin_border = Border(
+        left=Side(style="thin", color="DEDCD1"),
+        right=Side(style="thin", color="DEDCD1"),
+        top=Side(style="thin", color="DEDCD1"),
+        bottom=Side(style="thin", color="DEDCD1"),
+    )
+
+    ws.merge_cells("A1:I1")
+    ws["A1"] = f"OFFICIAL PURCHASE ORDER · {po['po_number']}"
+    ws["A1"].fill = dark_fill
+    ws["A1"].font = title_font
+    ws["A1"].alignment = Alignment(horizontal="left", vertical="center", indent=1)
+    ws.row_dimensions[1].height = 32
+
+    meta_rows = [
+        ("Issued By", org.get("name", "Atelier Studio"), "PO Number", po["po_number"]),
+        ("Project & Site", f"{project.get('name', '')} · {project.get('location', '')}", "RFQ Reference", po["rfq_code"]),
+        ("Awarded Vendor", f"{po['vendor_name']} ({po.get('vendor_company') or ''})", "Issued Date", po["issued_at"][:10]),
+        ("Vendor Email", po.get('vendor_email', ''), "PO Status", "Vendor Acknowledged" if po.get("status") == "acknowledged" else "Issued to Vendor"),
+    ]
+    for r_idx, (l1, v1, l2, v2) in enumerate(meta_rows, start=2):
+        ws.cell(row=r_idx, column=1, value=l1).font = label_font
+        ws.cell(row=r_idx, column=1).fill = oat_fill
+        c1 = ws.cell(row=r_idx, column=2, value=v1)
+        c1.font = val_font
+        ws.merge_cells(start_row=r_idx, start_column=2, end_row=r_idx, end_column=5)
+
+        ws.cell(row=r_idx, column=6, value=l2).font = label_font
+        ws.cell(row=r_idx, column=6).fill = oat_fill
+        c2 = ws.cell(row=r_idx, column=7, value=v2)
+        c2.font = val_font
+        ws.merge_cells(start_row=r_idx, start_column=7, end_row=r_idx, end_column=9)
+        ws.row_dimensions[r_idx].height = 22
+
+    headers = [
+        "#",
+        "Item Code",
+        "Item Description",
+        "Specification",
+        "Qty",
+        "Unit",
+        "Awarded Rate (INR)",
+        "Lead Time (Days)",
+        "Line Total (INR)",
+    ]
+    header_row = 7
+    ws.row_dimensions[header_row].height = 26
+    for col_idx, h in enumerate(headers, start=1):
+        cell = ws.cell(row=header_row, column=col_idx, value=h)
+        cell.fill = dark_fill
+        cell.font = header_font
+        cell.alignment = Alignment(horizontal="left", vertical="center")
+
+    items = po.get("items") or []
+    start_row = 8
+    for idx, item in enumerate(items, start=1):
+        r = start_row + idx - 1
+        vals = [
+            idx,
+            item["item_code"],
+            item["description"],
+            item.get("specification", ""),
+            float(item["quantity"]),
+            item["unit"],
+            float(item["unit_rate"]),
+            int(item.get("lead_time_days") or 14),
+            f"=E{r}*G{r}",
+        ]
+        for c_idx, v in enumerate(vals, start=1):
+            c = ws.cell(row=r, column=c_idx, value=v)
+            c.border = thin_border
+            c.alignment = Alignment(vertical="center", wrap_text=(c_idx in (3, 4)))
+            if c_idx in (7, 9):
+                c.number_format = "#,##0"
+        ws.row_dimensions[r].height = 24
+
+    end_row = start_row + max(len(items) - 1, 0)
+    sub_row = end_row + 1
+    gst_row = end_row + 2
+    tot_row = end_row + 3
+
+    ws.cell(row=sub_row, column=8, value="Subtotal").font = label_font
+    c_sub = ws.cell(row=sub_row, column=9, value=float(po.get("subtotal") or 0))
+    c_sub.font = val_font
+    c_sub.number_format = "#,##0"
+
+    ws.cell(row=gst_row, column=8, value=f"GST ({po.get('gst_percent', 18.0):g}%)").font = label_font
+    c_gst = ws.cell(row=gst_row, column=9, value=float(po.get("gst_amount") or 0))
+    c_gst.font = val_font
+    c_gst.number_format = "#,##0"
+
+    c_tot_lbl = ws.cell(row=tot_row, column=8, value="GRAND TOTAL (INR)")
+    c_tot_lbl.font = val_font
+    c_tot_lbl.fill = green_fill
+    c_tot = ws.cell(row=tot_row, column=9, value=float(po.get("total_amount") or 0))
+    c_tot.font = Font(name="Calibri", size=12, bold=True, color="1B6B46")
+    c_tot.fill = green_fill
+    c_tot.number_format = "#,##0"
+    ws.row_dimensions[tot_row].height = 26
+
+    widths = [6, 12, 34, 38, 10, 10, 18, 16, 20]
+    for idx, w in enumerate(widths, start=1):
+        ws.column_dimensions[openpyxl.utils.get_column_letter(idx)].width = w
+
+    buf = io.BytesIO()
+    wb.save(buf)
+    return buf.getvalue()

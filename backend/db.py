@@ -7,7 +7,7 @@ from typing import Any, Dict, List
 from auth import hash_password
 
 DB_PATH = Path(os.getenv("ATELIER_DB_PATH") or str(Path(__file__).parent / "rfq_system.db"))
-SCHEMA_VERSION = 4
+SCHEMA_VERSION = 5
 
 DEFAULT_ROLE_PERMISSIONS: Dict[str, List[str]] = {
     "Admin": ["overview", "boq", "rfqs", "price_history", "manage_team", "billing", "client_portal"],
@@ -237,6 +237,60 @@ def init_db() -> None:
             actor_name TEXT NOT NULL,
             action TEXT NOT NULL,
             details TEXT NOT NULL,
+            created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS purchase_orders (
+            id TEXT PRIMARY KEY,
+            org_id TEXT NOT NULL,
+            project_id TEXT NOT NULL,
+            rfq_id TEXT NOT NULL,
+            rfq_code TEXT NOT NULL,
+            po_number TEXT NOT NULL UNIQUE,
+            vendor_id TEXT NOT NULL,
+            vendor_name TEXT NOT NULL,
+            vendor_email TEXT NOT NULL DEFAULT '',
+            vendor_company TEXT NOT NULL DEFAULT '',
+            subtotal REAL NOT NULL,
+            gst_percent REAL NOT NULL DEFAULT 18.0,
+            gst_amount REAL NOT NULL DEFAULT 0.0,
+            total_amount REAL NOT NULL,
+            status TEXT NOT NULL DEFAULT 'issued',
+            notes TEXT NOT NULL DEFAULT '',
+            issued_at TEXT NOT NULL,
+            acknowledged_at TEXT NOT NULL DEFAULT '',
+            vendor_note TEXT NOT NULL DEFAULT '',
+            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+            FOREIGN KEY (rfq_id) REFERENCES rfqs(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS purchase_order_items (
+            id TEXT PRIMARY KEY,
+            po_id TEXT NOT NULL,
+            package_id TEXT NOT NULL,
+            boq_item_id TEXT NOT NULL,
+            item_code TEXT NOT NULL,
+            description TEXT NOT NULL,
+            specification TEXT NOT NULL DEFAULT '',
+            quantity REAL NOT NULL,
+            unit TEXT NOT NULL,
+            unit_rate REAL NOT NULL,
+            line_total REAL NOT NULL,
+            lead_time_days INTEGER NOT NULL DEFAULT 14,
+            FOREIGN KEY (po_id) REFERENCES purchase_orders(id) ON DELETE CASCADE
+        );
+
+        CREATE TABLE IF NOT EXISTS notifications (
+            id TEXT PRIMARY KEY,
+            org_id TEXT NOT NULL,
+            recipient_user_id TEXT NOT NULL DEFAULT '',
+            recipient_role TEXT NOT NULL DEFAULT '',
+            category TEXT NOT NULL DEFAULT 'po_issued',
+            title TEXT NOT NULL,
+            message TEXT NOT NULL,
+            target_tab TEXT NOT NULL DEFAULT '',
+            link_ref TEXT NOT NULL DEFAULT '',
+            is_read INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL
         );
         """
