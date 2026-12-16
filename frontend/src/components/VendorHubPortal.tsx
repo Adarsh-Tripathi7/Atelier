@@ -454,7 +454,7 @@ export function VendorHubPortal({
                   </table>
                 </div>
 
-                <div className="border-t border-[#e5e5e5] bg-[#f7f7f7]/60 px-6 py-4">
+                <div className="border-t border-[#e5e5e5] bg-[#f7f7f7] px-6 py-4">
                   <div className="mb-3 flex flex-wrap justify-end gap-6 text-[12.5px] text-[#5e5d59]">
                     <span>
                       Subtotal:{' '}

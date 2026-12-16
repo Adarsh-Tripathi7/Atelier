@@ -29,7 +29,6 @@ import {
   selectVendors,
   uploadQuoteExcel,
 } from '../api';
-import { fireDesktopNotification, requestDesktopNotifications } from './NotificationCenter';
 
 interface PurchaseWorkspaceProps {
   bundle: ProjectBundle | null;
@@ -320,25 +319,8 @@ export function PurchaseWorkspace({
       onBundleUpdated(updated);
       const issuedPos = (updated.purchase_orders || []).filter((p) => p.rfq_id === activeRfq.id);
       const poNums = issuedPos.map((p) => p.po_number).join(', ') || 'Purchase Order';
-      setFeedback(`Issued ${poNums} to Vendor Portal & dispatched notifications.`);
+      setFeedback(`Issued ${poNums} to Vendor Portal. You will be notified when the vendor acknowledges.`);
       onPoIssued?.();
-      if (typeof window !== 'undefined' && 'Notification' in window) {
-        if (window.Notification.permission === 'default') {
-          void requestDesktopNotifications().then((perm) => {
-            if (perm === 'granted') {
-              fireDesktopNotification(
-                `${poNums} Issued`,
-                `Purchase Order(s) sent to awarded vendor(s) on ${activeRfq.rfq_code}.`,
-              );
-            }
-          });
-        } else if (window.Notification.permission === 'granted') {
-          fireDesktopNotification(
-            `${poNums} Issued`,
-            `Purchase Order(s) sent to awarded vendor(s) on ${activeRfq.rfq_code}.`,
-          );
-        }
-      }
       setTimeout(() => setFeedback(null), 5000);
     } catch (err) {
       setFeedback((err as Error).message);

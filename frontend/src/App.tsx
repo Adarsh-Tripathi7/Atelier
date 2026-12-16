@@ -1238,7 +1238,7 @@ export function App() {
             }
             setToastNotif(null);
           }}
-          className="fixed right-5 bottom-5 z-50 max-w-sm cursor-pointer rounded-2xl border border-[#141413]/20 bg-[#141413] p-4 text-white shadow-2xl transition hover:scale-[1.01]"
+          className="dark-band fixed right-5 bottom-5 z-50 max-w-sm cursor-pointer rounded-2xl border border-[#2c2c30] bg-[#141413] p-4 text-white shadow-2xl transition hover:scale-[1.01]"
         >
           <div className="flex items-start justify-between gap-3">
             <div>

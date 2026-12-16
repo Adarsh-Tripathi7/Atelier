@@ -1997,19 +1997,6 @@ export function localSelectVendors(
       is_read: false,
       created_at: selectedAt,
     });
-    state.notifications.unshift({
-      id: uid('ntf'),
-      org_id: oid,
-      recipient_user_id: '',
-      recipient_role: 'Purchase',
-      category: 'po_dispatched',
-      title: `${poNumber} Sent to ${vendor?.name || 'Vendor'}`,
-      message: `Issued ${poNumber} for ${proj.name} (${rfqCode}) totaling Rs.${Math.round(totalAmount).toLocaleString('en-IN')} incl. GST.`,
-      target_tab: 'rfqs',
-      link_ref: poId,
-      is_read: false,
-      created_at: selectedAt,
-    });
   }
 
   if (rfq) rfq.status = 'awarded';
@@ -2114,7 +2101,7 @@ export function localGetNotifications(orgId = 'org-meridian', userId = '', role 
   const state = loadState();
   return (state.notifications || [])
     .filter((n) => {
-      if (n.org_id !== orgId) return false;
+      if (n.org_id !== orgId || n.category === 'po_dispatched') return false;
       if (role === 'Vendor') return n.recipient_user_id === userId;
       if (role === 'Admin') return n.recipient_user_id === userId || (n.recipient_user_id === '' && n.recipient_role !== 'Vendor');
       return n.recipient_user_id === userId || (n.recipient_user_id === '' && (n.recipient_role === '' || n.recipient_role === role));

@@ -145,7 +145,7 @@ export function NotificationCenter({
                 <button
                   type="button"
                   onClick={handleEnableDesktop}
-                  className="inline-flex items-center gap-1 rounded-full bg-[#141413] px-2.5 py-1 text-[11px] font-medium text-white hover:bg-[#30302e]"
+                  className="pressable inline-flex items-center gap-1.5 rounded-full bg-[#ff385c] px-3 py-1 text-[11px] font-medium text-white hover:bg-[#e00b41]"
                 >
                   <BellRing className="h-3 w-3" />
                   Enable Desktop Alerts
@@ -160,7 +160,7 @@ export function NotificationCenter({
           <div className="max-h-80 divide-y divide-[#e5e5e5] overflow-y-auto">
             {notifications.length === 0 ? (
               <div className="px-4 py-8 text-center text-[13px] text-[#5e5d59]">
-                No notifications yet. Purchase Orders and Vendor acknowledgements appear here.
+                No notifications yet. You will be alerted here and via desktop notification as soon as a vendor acknowledges a PO.
               </div>
             ) : (
               notifications.map((n) => (
@@ -171,8 +171,10 @@ export function NotificationCenter({
                     onNavigate(n);
                     setOpen(false);
                   }}
-                  className={`cursor-pointer px-4 py-3 transition hover:bg-[#f7f7f7] ${
-                    n.is_read ? 'opacity-75' : 'bg-[#fef2f2]/40'
+                  className={`cursor-pointer px-4 py-3.5 transition hover:bg-[#f7f7f7] ${
+                    n.is_read
+                      ? 'bg-white opacity-80'
+                      : 'border-l-[3px] border-l-[#ff385c] bg-[#f7f7f7]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-2">

@@ -1843,17 +1843,6 @@ def select_vendors(project_id: str, payload: SelectionCreate) -> Dict[str, Any]:
             "vendor_portal",
             po_id,
         )
-        _create_notification(
-            conn,
-            org_id,
-            "",
-            "Purchase",
-            "po_dispatched",
-            f"{po_number} Sent to {vendor_name}",
-            f"Issued {po_number} for {proj['name']} ({rfq_code}) totaling Rs.{total_amount:,.0f} incl. GST.",
-            "rfqs",
-            po_id,
-        )
 
     conn.execute("UPDATE rfqs SET status = 'awarded' WHERE id = ?", (payload.rfq_id,))
     conn.execute("UPDATE projects SET status = 'Purchase Order Issued' WHERE id = ?", (project_id,))
@@ -2018,21 +2007,21 @@ def list_notifications(
     if role == "Vendor":
         rows = rows_to_dicts(
             conn.execute(
-                "SELECT * FROM notifications WHERE org_id = ? AND recipient_user_id = ? ORDER BY created_at DESC LIMIT 40",
+                "SELECT * FROM notifications WHERE org_id = ? AND recipient_user_id = ? AND category != 'po_dispatched' ORDER BY created_at DESC LIMIT 40",
                 (org_id, user_id),
             ).fetchall()
         )
     elif role == "Admin":
         rows = rows_to_dicts(
             conn.execute(
-                "SELECT * FROM notifications WHERE org_id = ? AND (recipient_user_id = ? OR (recipient_user_id = '' AND recipient_role != 'Vendor')) ORDER BY created_at DESC LIMIT 40",
+                "SELECT * FROM notifications WHERE org_id = ? AND category != 'po_dispatched' AND (recipient_user_id = ? OR (recipient_user_id = '' AND recipient_role != 'Vendor')) ORDER BY created_at DESC LIMIT 40",
                 (org_id, user_id),
             ).fetchall()
         )
     else:
         rows = rows_to_dicts(
             conn.execute(
-                "SELECT * FROM notifications WHERE org_id = ? AND (recipient_user_id = ? OR (recipient_user_id = '' AND (recipient_role = '' OR recipient_role = ?))) ORDER BY created_at DESC LIMIT 40",
+                "SELECT * FROM notifications WHERE org_id = ? AND category != 'po_dispatched' AND (recipient_user_id = ? OR (recipient_user_id = '' AND (recipient_role = '' OR recipient_role = ?))) ORDER BY created_at DESC LIMIT 40",
                 (org_id, user_id, role),
             ).fetchall()
         )
