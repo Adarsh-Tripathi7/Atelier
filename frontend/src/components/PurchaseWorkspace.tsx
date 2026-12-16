@@ -22,18 +22,21 @@ import type { ProjectBundle, Quote, QuoteChannel, User, WorkspaceTab } from '../
 import {
   createRfq,
   createVendorMagicLink,
+  downloadPoExcel,
   downloadRfqExcel,
   formatCurrency,
   formatShortDate,
   selectVendors,
   uploadQuoteExcel,
 } from '../api';
+import { fireDesktopNotification, requestDesktopNotifications } from './NotificationCenter';
 
 interface PurchaseWorkspaceProps {
   bundle: ProjectBundle | null;
   users: User[];
   onBundleUpdated: (b: ProjectBundle) => void;
   onNavigate: (tab: WorkspaceTab) => void;
+  onPoIssued?: () => void;
 }
 
 function ChannelBadge({ channel }: { channel: string }) {
@@ -57,6 +60,7 @@ export function PurchaseWorkspace({
   bundle,
   users,
   onBundleUpdated,
+  onPoIssued,
 }: PurchaseWorkspaceProps) {
   const project = bundle?.project;
   const packages = bundle?.packages ?? [];
@@ -314,8 +318,28 @@ export function PurchaseWorkspace({
         awards,
       });
       onBundleUpdated(updated);
-      setFeedback('Vendor selection saved. Ready for external PO software handoff.');
-      setTimeout(() => setFeedback(null), 4000);
+      const issuedPos = (updated.purchase_orders || []).filter((p) => p.rfq_id === activeRfq.id);
+      const poNums = issuedPos.map((p) => p.po_number).join(', ') || 'Purchase Order';
+      setFeedback(`Issued ${poNums} to Vendor Portal & dispatched notifications.`);
+      onPoIssued?.();
+      if (typeof window !== 'undefined' && 'Notification' in window) {
+        if (window.Notification.permission === 'default') {
+          void requestDesktopNotifications().then((perm) => {
+            if (perm === 'granted') {
+              fireDesktopNotification(
+                `${poNums} Issued`,
+                `Purchase Order(s) sent to awarded vendor(s) on ${activeRfq.rfq_code}.`,
+              );
+            }
+          });
+        } else if (window.Notification.permission === 'granted') {
+          fireDesktopNotification(
+            `${poNums} Issued`,
+            `Purchase Order(s) sent to awarded vendor(s) on ${activeRfq.rfq_code}.`,
+          );
+        }
+      }
+      setTimeout(() => setFeedback(null), 5000);
     } catch (err) {
       setFeedback((err as Error).message);
       setTimeout(() => setFeedback(null), 5000);
@@ -328,6 +352,9 @@ export function PurchaseWorkspace({
 
   const activeSelections = activeRfq
     ? selections.filter((s) => s.rfq_id === activeRfq.id)
+    : [];
+  const activePos = activeRfq
+    ? (bundle?.purchase_orders || []).filter((p) => p.rfq_id === activeRfq.id)
     : [];
 
   return (
@@ -1006,27 +1033,73 @@ export function PurchaseWorkspace({
                   </button>
                 </div>
 
-                {/* External PO Handoff Boundary */}
-                <div className="rounded-2xl border-2 border-dashed border-[#c2c0b6] bg-[#ffffff] p-6 lg:col-span-5">
+                {/* Issued Purchase Orders & Vendor Status */}
+                <div className="rounded-2xl border border-[#e5e5e5] bg-[#ffffff] p-6 lg:col-span-5">
                   <div className="flex items-center justify-between">
                     <span className="text-[12px] font-semibold text-[#5e5d59]">
-                      External PO Handoff
+                      Purchase Orders & Vendor Portal
                     </span>
-                    <ExternalLink className="h-4 w-4 text-[#87867f]" />
+                    <Award className="h-4 w-4 text-[#ff385c]" />
                   </div>
-                  {activeSelections.length > 0 ? (
-                    <div className="mt-3 space-y-2">
+                  {activePos.length > 0 ? (
+                    <div className="mt-3 space-y-3">
                       <div className="text-[13px] font-medium text-[#141413]">
-                        Selection finalized ({activeSelections[0].mode === 'split_line' ? 'Split per line' : 'Per package'}) — ready for handoff:
+                        Official Purchase Order(s) sent to winning vendor(s):
                       </div>
-                      {activeSelections.map((s) => (
-                        <div key={s.id} className="flex items-center justify-between text-[12px] text-[#5e5d59]">
-                          <span>{s.vendor_name}</span>
-                          <span className="tabular-nums font-medium text-[#141413]">
-                            {formatCurrency(s.awarded_amount)}
-                          </span>
-                        </div>
-                      ))}
+                      <div className="space-y-2">
+                        {activePos.map((po) => (
+                          <div
+                            key={po.id}
+                            className="rounded-xl border border-[#e5e5e5] bg-[#f7f7f7] p-3"
+                          >
+                            <div className="flex flex-wrap items-center justify-between gap-2">
+                              <div>
+                                <div className="flex items-center gap-2">
+                                  <span className="rounded-full bg-[#141413] px-2.5 py-0.5 text-[11px] font-semibold text-white">
+                                    {po.po_number}
+                                  </span>
+                                  <span className="text-[12.5px] font-semibold text-[#141413]">
+                                    {po.vendor_name}
+                                  </span>
+                                </div>
+                                <div className="mt-1 text-[11.5px] text-[#5e5d59]">
+                                  Total incl. {po.gst_percent}% GST:{' '}
+                                  <strong className="tabular-nums text-[#141413]">
+                                    {formatCurrency(po.total_amount)}
+                                  </strong>{' '}
+                                  · {po.items.length} item(s)
+                                </div>
+                              </div>
+                              <div className="flex items-center gap-2">
+                                <span
+                                  className={`rounded-full px-2.5 py-0.5 text-[10.5px] font-semibold ${
+                                    po.status === 'acknowledged'
+                                      ? 'bg-[#eef7f2] text-[#1b6b46]'
+                                      : 'bg-[#fef9ec] text-[#7c4606]'
+                                  }`}
+                                >
+                                  {po.status === 'acknowledged'
+                                    ? 'Vendor Acknowledged'
+                                    : 'Sent · Awaiting Ack'}
+                                </span>
+                                <button
+                                  type="button"
+                                  onClick={() => void downloadPoExcel(po.id, po.po_number)}
+                                  className="pressable inline-flex items-center gap-1 rounded-full border border-[#c2c0b6] bg-white px-2.5 py-1 text-[11px] font-medium text-[#141413] hover:border-[#141413]"
+                                >
+                                  <Download className="h-3 w-3" />
+                                  PO .xlsx
+                                </button>
+                              </div>
+                            </div>
+                            {po.vendor_note && (
+                              <div className="mt-2 rounded-lg bg-[#eef7f2] px-2.5 py-1.5 text-[11px] text-[#1b6b46]">
+                                Vendor Note: &ldquo;{po.vendor_note}&rdquo;
+                              </div>
+                            )}
+                          </div>
+                        ))}
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
@@ -1036,6 +1109,7 @@ export function PurchaseWorkspace({
                             project: project.name,
                             client: project.client,
                             awards: activeSelections,
+                            purchase_orders: activePos,
                           };
                           const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
                           const url = URL.createObjectURL(blob);
@@ -1047,15 +1121,29 @@ export function PurchaseWorkspace({
                           a.remove();
                           setTimeout(() => URL.revokeObjectURL(url), 1000);
                         }}
-                        className="pressable mt-2 inline-flex items-center gap-1.5 rounded-full border border-[#c2c0b6] bg-white px-3 py-1 text-[11.5px] font-medium text-[#141413] hover:border-[#141413]"
+                        className="pressable mt-1 inline-flex items-center gap-1.5 rounded-full border border-[#c2c0b6] bg-white px-3 py-1 text-[11.5px] font-medium text-[#141413] hover:border-[#141413]"
                       >
-                        <Download className="h-3 w-3" />
-                        Export PO Handoff JSON
+                        <ExternalLink className="h-3 w-3" />
+                        Export ERP Handoff JSON
                       </button>
+                    </div>
+                  ) : activeSelections.length > 0 ? (
+                    <div className="mt-3 space-y-2">
+                      <div className="text-[13px] font-medium text-[#141413]">
+                        Selection finalized ({activeSelections[0].mode === 'split_line' ? 'Split per line' : 'Per package'}):
+                      </div>
+                      {activeSelections.map((s) => (
+                        <div key={s.id} className="flex items-center justify-between text-[12px] text-[#5e5d59]">
+                          <span>{s.vendor_name}</span>
+                          <span className="tabular-nums font-medium text-[#141413]">
+                            {formatCurrency(s.awarded_amount)}
+                          </span>
+                        </div>
+                      ))}
                     </div>
                   ) : (
                     <p className="mt-2 text-[13px] leading-relaxed text-[#5e5d59]">
-                      Once you confirm vendor selection, Purchase Order creation and invoicing continue in your separate PO software.
+                      Confirming vendor selection automatically issues an official Purchase Order to the vendor&apos;s portal and sends instant in-app & desktop notifications.
                     </p>
                   )}
                 </div>

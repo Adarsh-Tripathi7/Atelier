@@ -11,9 +11,12 @@ import {
   Trophy,
   Upload,
 } from 'lucide-react';
-import type { QuoteChannel, User, VendorRfqOverview } from '../types';
+import type { PurchaseOrder, QuoteChannel, User, VendorRfqOverview } from '../types';
 import {
+  acknowledgePurchaseOrder,
+  downloadPoExcel,
   downloadRfqExcel,
+  fetchPurchaseOrders,
   fetchVendorAllRfqs,
   formatCurrency,
   formatShortDate,
@@ -25,20 +28,30 @@ interface VendorHubPortalProps {
   orgId: string;
   orgName: string;
   vendorUser: User;
+  initialSubTab?: 'rfqs' | 'pos';
   onQuoteSubmitted?: () => void;
+  onPoAcknowledged?: () => void;
 }
 
 export function VendorHubPortal({
   orgId,
   orgName,
   vendorUser,
+  initialSubTab = 'rfqs',
   onQuoteSubmitted,
+  onPoAcknowledged,
 }: VendorHubPortalProps) {
+  const [subTab, setSubTab] = useState<'rfqs' | 'pos'>(initialSubTab);
   const [rfqs, setRfqs] = useState<VendorRfqOverview[]>([]);
+  const [purchaseOrders, setPurchaseOrders] = useState<PurchaseOrder[]>([]);
   const [loading, setLoading] = useState(true);
   const [selectedRfqId, setSelectedRfqId] = useState<string>('');
   const [filter, setFilter] = useState<'all' | 'open' | 'awarded' | 'mine'>('all');
   const [search, setSearch] = useState('');
+
+  // PO ack state
+  const [ackNotes, setAckNotes] = useState<Record<string, string>>({});
+  const [ackingId, setAckingId] = useState<string | null>(null);
 
   // Bidding form states
   const [rates, setRates] = useState<Record<string, string>>({});
@@ -50,11 +63,19 @@ export function VendorHubPortal({
   const [showAllVersions, setShowAllVersions] = useState(false);
   const [statusMsg, setStatusMsg] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
 
+  useEffect(() => {
+    setSubTab(initialSubTab);
+  }, [initialSubTab]);
+
   const loadRfqs = async () => {
     setLoading(true);
     try {
-      const list = await fetchVendorAllRfqs(orgId);
+      const [list, poList] = await Promise.all([
+        fetchVendorAllRfqs(orgId),
+        fetchPurchaseOrders(orgId, vendorUser.id),
+      ]);
       setRfqs(list);
+      setPurchaseOrders(poList);
       if (list.length && (!selectedRfqId || !list.some((r) => r.id === selectedRfqId))) {
         setSelectedRfqId(list[0].id);
       }
@@ -67,7 +88,27 @@ export function VendorHubPortal({
 
   useEffect(() => {
     void loadRfqs();
-  }, [orgId]);
+  }, [orgId, vendorUser.id]);
+
+  const handleAcknowledgePo = async (po: PurchaseOrder) => {
+    setAckingId(po.id);
+    setStatusMsg(null);
+    try {
+      const updated = await acknowledgePurchaseOrder(po.id, vendorUser.id, ackNotes[po.id] || '');
+      setPurchaseOrders((prev) => prev.map((p) => (p.id === po.id ? updated : p)));
+      setStatusMsg({
+        type: 'ok',
+        text: `Acknowledged ${po.po_number}. Studio Procurement has been notified.`,
+      });
+      onPoAcknowledged?.();
+    } catch (err) {
+      setStatusMsg({ type: 'err', text: (err as Error).message });
+    } finally {
+      setAckingId(null);
+    }
+  };
+
+  const pendingPoCount = purchaseOrders.filter((p) => p.status !== 'acknowledged').length;
 
   const filteredRfqs = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -247,15 +288,234 @@ export function VendorHubPortal({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={() => void loadRfqs()}
-          className="pressable inline-flex h-10 items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-4 text-[13px] font-medium text-[#141413] hover:border-[#141413]"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Refresh Live Bids
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="inline-flex rounded-full border border-[#e5e5e5] bg-[#f7f7f7] p-1">
+            <button
+              type="button"
+              onClick={() => setSubTab('rfqs')}
+              className={`rounded-full px-4 py-1.5 text-[12.5px] font-medium ${
+                subTab === 'rfqs' ? 'bg-[#141413] text-white' : 'text-[#5e5d59] hover:text-[#141413]'
+              }`}
+            >
+              Open RFQs ({rfqs.length})
+            </button>
+            <button
+              type="button"
+              onClick={() => setSubTab('pos')}
+              className={`inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium ${
+                subTab === 'pos' ? 'bg-[#141413] text-white' : 'text-[#5e5d59] hover:text-[#141413]'
+              }`}
+            >
+              My Purchase Orders ({purchaseOrders.length})
+              {pendingPoCount > 0 && (
+                <span className="rounded-full bg-[#ff385c] px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {pendingPoCount} new
+                </span>
+              )}
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={() => void loadRfqs()}
+            className="pressable inline-flex h-10 items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-4 text-[13px] font-medium text-[#141413] hover:border-[#141413]"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Refresh
+          </button>
+        </div>
       </div>
+
+      {statusMsg && (
+        <div
+          className={`flex items-center justify-between gap-2 rounded-2xl border px-4 py-3 text-[13px] ${
+            statusMsg.type === 'ok'
+              ? 'border-[#1b6b46]/30 bg-[#eef7f2] text-[#1b6b46]'
+              : 'border-[#c13515]/30 bg-[#fef2f2] text-[#c13515]'
+          }`}
+        >
+          <span>{statusMsg.text}</span>
+          <button
+            type="button"
+            onClick={() => setStatusMsg(null)}
+            className="text-[11px] font-semibold underline"
+          >
+            Dismiss
+          </button>
+        </div>
+      )}
+
+      {subTab === 'pos' ? (
+        <div className="space-y-5">
+          {purchaseOrders.length === 0 ? (
+            <div className="rounded-2xl border border-[#e5e5e5] bg-white p-12 text-center">
+              <Award className="mx-auto h-8 w-8 text-[#87867f]" />
+              <div className="mt-3 text-[16px] font-semibold text-[#141413]">
+                No Purchase Orders Issued Yet
+              </div>
+              <p className="mx-auto mt-1 max-w-md text-[13.5px] text-[#5e5d59]">
+                When the studio awards an RFQ to {vendorUser.name}, your official Purchase Order (.xlsx) will appear here instantly alongside an in-app and desktop notification.
+              </p>
+              <button
+                type="button"
+                onClick={() => setSubTab('rfqs')}
+                className="pressable mt-5 inline-flex h-10 items-center rounded-full bg-[#ff385c] px-5 text-[13px] font-medium text-white hover:bg-[#e00b41]"
+              >
+                Browse Open RFQs & Submit Quotes
+              </button>
+            </div>
+          ) : (
+            purchaseOrders.map((po) => (
+              <div
+                key={po.id}
+                className="overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e5e5e5] bg-[#f7f7f7] px-6 py-4">
+                  <div>
+                    <div className="flex flex-wrap items-center gap-2.5">
+                      <span className="rounded-full bg-[#141413] px-3 py-1 text-[12px] font-semibold text-white">
+                        {po.po_number}
+                      </span>
+                      <span className="text-[15px] font-semibold text-[#141413]">
+                        {po.project_name || 'Interior Project'}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${
+                          po.status === 'acknowledged'
+                            ? 'bg-[#eef7f2] text-[#1b6b46]'
+                            : 'bg-[#fef9ec] text-[#7c4606]'
+                        }`}
+                      >
+                        {po.status === 'acknowledged'
+                          ? 'Acknowledged'
+                          : 'Pending Acknowledgement'}
+                      </span>
+                    </div>
+                    <div className="mt-1 text-[12px] text-[#5e5d59]">
+                      RFQ Ref: <strong className="text-[#141413]">{po.rfq_code}</strong> · Site:{' '}
+                      {po.project_location || 'Client Site'} · Issued {formatShortDate(po.issued_at)}
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap items-center gap-3">
+                    <div className="text-right">
+                      <div className="text-[11px] text-[#5e5d59]">Grand Total (incl. {po.gst_percent}% GST)</div>
+                      <div className="tabular-nums text-[20px] font-bold text-[#141413]">
+                        {formatCurrency(po.total_amount)}
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => void downloadPoExcel(po.id, po.po_number)}
+                      className="pressable inline-flex h-10 items-center gap-1.5 rounded-full border border-[#c2c0b6] bg-white px-4 text-[12.5px] font-medium text-[#141413] hover:border-[#141413]"
+                    >
+                      <Download className="h-3.5 w-3.5" />
+                      Download PO (.xlsx)
+                    </button>
+                  </div>
+                </div>
+
+                <div className="overflow-x-auto">
+                  <table className="w-full text-left text-[13px]">
+                    <thead className="border-b border-[#e5e5e5] bg-[#f7f7f7] text-[11px] font-semibold uppercase tracking-wide text-[#5e5d59]">
+                      <tr>
+                        <th className="px-5 py-2.5">Code</th>
+                        <th className="px-4 py-2.5">Description</th>
+                        <th className="px-4 py-2.5">Qty</th>
+                        <th className="px-4 py-2.5">Awarded Rate</th>
+                        <th className="px-4 py-2.5">Lead Time</th>
+                        <th className="px-5 py-2.5 text-right">Line Total</th>
+                      </tr>
+                    </thead>
+                    <tbody className="divide-y divide-[#e5e5e5]">
+                      {po.items.map((it) => (
+                        <tr key={it.id}>
+                          <td className="px-5 py-3 font-mono text-[12px] text-[#5e5d59]">
+                            {it.item_code}
+                          </td>
+                          <td className="px-4 py-3">
+                            <div className="font-medium text-[#141413]">{it.description}</div>
+                            {it.specification && (
+                              <div className="text-[11.5px] text-[#5e5d59]">{it.specification}</div>
+                            )}
+                          </td>
+                          <td className="tabular-nums px-4 py-3 text-[#141413]">
+                            {it.quantity} {it.unit}
+                          </td>
+                          <td className="tabular-nums px-4 py-3 text-[#141413]">
+                            {formatCurrency(it.unit_rate)}
+                          </td>
+                          <td className="px-4 py-3 text-[#5e5d59]">{it.lead_time_days}d</td>
+                          <td className="tabular-nums px-5 py-3 text-right font-semibold text-[#141413]">
+                            {formatCurrency(it.line_total)}
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                <div className="border-t border-[#e5e5e5] bg-[#f7f7f7]/60 px-6 py-4">
+                  <div className="mb-3 flex flex-wrap justify-end gap-6 text-[12.5px] text-[#5e5d59]">
+                    <span>
+                      Subtotal:{' '}
+                      <strong className="tabular-nums text-[#141413]">
+                        {formatCurrency(po.subtotal)}
+                      </strong>
+                    </span>
+                    <span>
+                      GST ({po.gst_percent}%):{' '}
+                      <strong className="tabular-nums text-[#141413]">
+                        {formatCurrency(po.gst_amount)}
+                      </strong>
+                    </span>
+                    <span>
+                      Grand Total:{' '}
+                      <strong className="tabular-nums text-[#1b6b46]">
+                        {formatCurrency(po.total_amount)}
+                      </strong>
+                    </span>
+                  </div>
+
+                  {po.status === 'acknowledged' ? (
+                    <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-[#1b6b46]/25 bg-[#eef7f2] px-4 py-2.5 text-[12.5px] text-[#1b6b46]">
+                      <div className="flex items-center gap-2 font-medium">
+                        <CheckCircle2 className="h-4 w-4" />
+                        <span>
+                          Acknowledged on {formatShortDate(po.acknowledged_at)}
+                        </span>
+                      </div>
+                      <span className="text-[12px]">
+                        Note sent to studio: &ldquo;{po.vendor_note}&rdquo;
+                      </span>
+                    </div>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-3">
+                      <input
+                        value={ackNotes[po.id] ?? ''}
+                        onChange={(e) =>
+                          setAckNotes((prev) => ({ ...prev, [po.id]: e.target.value }))
+                        }
+                        placeholder="Optional dispatch ETA or confirmation note..."
+                        className="h-10 min-w-[240px] flex-1 rounded-xl border border-[#e5e5e5] bg-white px-3.5 text-[13px] outline-none focus:border-[#141413]"
+                      />
+                      <button
+                        type="button"
+                        disabled={ackingId === po.id}
+                        onClick={() => void handleAcknowledgePo(po)}
+                        className="pressable inline-flex h-10 items-center gap-2 rounded-full bg-[#1b6b46] px-5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50"
+                      >
+                        <CheckCircle2 className="h-4 w-4" />
+                        {ackingId === po.id ? 'Acknowledging...' : 'Acknowledge Purchase Order'}
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
+            ))
+          )}
+        </div>
+      ) : (
+        <>
 
       {/* KPI Strip */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
@@ -740,6 +1000,8 @@ export function VendorHubPortal({
           )}
         </div>
       </div>
+        </>
+      )}
     </div>
   );
 }

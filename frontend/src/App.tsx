@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   Building,
@@ -22,15 +22,19 @@ import {
   fetchBootstrap,
   fetchIsolatedClientPortal,
   fetchIsolatedVendorPortal,
+  fetchNotifications,
   fetchPriceHistory,
   fetchProject,
   getEngineLabel,
+  markAllNotificationsRead,
+  markNotificationRead,
   resetBrowserDemo,
   signupWorkspace,
   updateUserPassword,
   updateUserPermissions,
 } from './api';
 import type {
+  AppNotification,
   AuthSession,
   BoqRoute,
   BootstrapPayload,
@@ -50,6 +54,7 @@ import { AuthGate } from './components/AuthGate';
 import { AtelierLogo } from './components/AtelierLogo';
 import { HeaderDropdown } from './components/HeaderDropdown';
 import { ThemeToggle } from './components/ThemeToggle';
+import { NotificationCenter, fireDesktopNotification } from './components/NotificationCenter';
 import { WorkflowOverview } from './components/WorkflowOverview';
 import { AdminWorkspace } from './components/AdminWorkspace';
 import { BoqStudio } from './components/BoqStudio';
@@ -180,6 +185,52 @@ export function App() {
   const [signupPlan, setSignupPlan] = useState('multi_studio');
   const [signupMode, setSignupMode] = useState<PortalMode>('multi_client');
   const [signingUp, setSigningUp] = useState(false);
+
+  // In-App & Out-of-App Desktop Notifications state
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
+  const [toastNotif, setToastNotif] = useState<AppNotification | null>(null);
+  const [vendorPortalSubTab, setVendorPortalSubTab] = useState<'rfqs' | 'pos'>('rfqs');
+  const seenNotifIdsRef = useRef<Set<string>>(new Set());
+  const notifBootstrappedRef = useRef(false);
+
+  const syncNotifications = async (orgId: string, userId: string, role: string, announceNew: boolean) => {
+    try {
+      const list = await fetchNotifications(orgId, userId, role);
+      setNotifications(list);
+      if (!notifBootstrappedRef.current) {
+        list.forEach((n) => seenNotifIdsRef.current.add(n.id));
+        notifBootstrappedRef.current = true;
+        return;
+      }
+      const unseen = list.filter((n) => !n.is_read && !seenNotifIdsRef.current.has(n.id));
+      list.forEach((n) => seenNotifIdsRef.current.add(n.id));
+      if (announceNew && unseen.length > 0) {
+        const latest = unseen[0];
+        setToastNotif(latest);
+        fireDesktopNotification(latest.title, latest.message);
+        setTimeout(() => setToastNotif((cur) => (cur?.id === latest.id ? null : cur)), 6500);
+      }
+    } catch {
+      // Ignore transient polling failures
+    }
+  };
+
+  useEffect(() => {
+    notifBootstrappedRef.current = false;
+    seenNotifIdsRef.current.clear();
+    if (!session) {
+      setNotifications([]);
+      return;
+    }
+    const oid = data?.active_organization?.id || session.org_id;
+    const uid = session.user.id;
+    const role = session.user.role;
+    void syncNotifications(oid, uid, role, false);
+    const timer = window.setInterval(() => {
+      void syncNotifications(oid, uid, role, true);
+    }, 15000);
+    return () => window.clearInterval(timer);
+  }, [session?.user.id, session?.user.role, data?.active_organization?.id]);
 
   // 1. Handle Team Member Invite Link (?member_invite=...), Isolated Client Portal, or Vendor Magic Link on mount
   useEffect(() => {
@@ -721,6 +772,28 @@ export function App() {
               </div>
             )}
 
+            {session && activeOrg && (
+              <NotificationCenter
+                notifications={notifications}
+                onMarkRead={(id) => {
+                  setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, is_read: true } : n)));
+                  void markNotificationRead(id);
+                }}
+                onMarkAllRead={() => {
+                  setNotifications((prev) => prev.map((n) => ({ ...n, is_read: true })));
+                  void markAllNotificationsRead(activeOrg.id, session.user.id, session.user.role);
+                }}
+                onNavigate={(n) => {
+                  if (n.target_tab === 'vendor_portal') {
+                    setVendorPortalSubTab('pos');
+                    setActiveTab('vendor_portal');
+                  } else if (n.target_tab === 'rfqs') {
+                    setActiveTab('purchase');
+                  }
+                }}
+              />
+            )}
+
             {session.mode === 'super_admin' && (
               <button
                 type="button"
@@ -956,7 +1029,17 @@ export function App() {
                 <PurchaseWorkspace
                   bundle={activeBundle}
                   users={users}
-                  onBundleUpdated={(b) => void handleBundleUpdated(b)}
+                  onBundleUpdated={(b) => {
+                    void handleBundleUpdated(b);
+                    if (activeOrg && session) {
+                      void syncNotifications(activeOrg.id, session.user.id, session.user.role, true);
+                    }
+                  }}
+                  onPoIssued={() => {
+                    if (activeOrg && session) {
+                      void syncNotifications(activeOrg.id, session.user.id, session.user.role, true);
+                    }
+                  }}
                   onNavigate={setActiveTab}
                 />
               )}
@@ -973,7 +1056,14 @@ export function App() {
                   orgId={activeOrg.id}
                   orgName={activeOrg.name}
                   vendorUser={liveUser}
+                  initialSubTab={vendorPortalSubTab}
                   onQuoteSubmitted={() => void loadWorkspace(activeOrg.id)}
+                  onPoAcknowledged={() => {
+                    void loadWorkspace(activeOrg.id);
+                    if (session) {
+                      void syncNotifications(activeOrg.id, session.user.id, session.user.role, true);
+                    }
+                  }}
                 />
               )}
               {activeTab === 'history' && <PriceHistoryView entries={priceHistory} />}
@@ -1129,6 +1219,46 @@ export function App() {
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {toastNotif && (
+        <div
+          role="status"
+          onClick={() => {
+            if (!toastNotif.is_read) {
+              setNotifications((prev) => prev.map((n) => (n.id === toastNotif.id ? { ...n, is_read: true } : n)));
+              void markNotificationRead(toastNotif.id);
+            }
+            if (toastNotif.target_tab === 'vendor_portal') {
+              setVendorPortalSubTab('pos');
+              setActiveTab('vendor_portal');
+            } else if (toastNotif.target_tab === 'rfqs') {
+              setActiveTab('purchase');
+            }
+            setToastNotif(null);
+          }}
+          className="fixed right-5 bottom-5 z-50 max-w-sm cursor-pointer rounded-2xl border border-[#141413]/20 bg-[#141413] p-4 text-white shadow-2xl transition hover:scale-[1.01]"
+        >
+          <div className="flex items-start justify-between gap-3">
+            <div>
+              <div className="text-[11px] font-semibold uppercase tracking-wide text-[#ff385c]">
+                New Notification
+              </div>
+              <div className="mt-0.5 text-[13.5px] font-semibold">{toastNotif.title}</div>
+              <p className="mt-1 text-[12px] leading-relaxed text-[#e5e5e5]">{toastNotif.message}</p>
+            </div>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                setToastNotif(null);
+              }}
+              className="rounded-full p-1 text-[#b0aea5] hover:text-white"
+            >
+              <X className="h-3.5 w-3.5" />
+            </button>
+          </div>
         </div>
       )}
 
