@@ -89,7 +89,7 @@ export function PurchaseWorkspace({
   const [pkgWinnerQuoteId, setPkgWinnerQuoteId] = useState<string>('');
   const [splitSelections, setSplitSelections] = useState<Record<string, string>>({}); // boq_item_id -> quote_id
   const [savingAward, setSavingAward] = useState(false);
-  const [showVersions, setShowVersions] = useState(false);
+  const [rfqStage, setRfqStage] = useState<'dispatch' | 'collect' | 'compare'>('compare');
   const [feedback, setFeedback] = useState<string | null>(null);
   const [dispatched, setDispatched] = useState<Record<string, string[]>>({});
   const [replyVendorId, setReplyVendorId] = useState<string>('');
@@ -101,6 +101,11 @@ export function PurchaseWorkspace({
     if (!activeRfq) return [];
     return activeRfq.quotes.filter((q) => q.is_latest === 1);
   }, [activeRfq]);
+
+  useEffect(() => {
+    if (!activeRfq) return;
+    setRfqStage(activeRfq.quotes.some((q) => q.is_latest === 1) ? 'compare' : 'dispatch');
+  }, [activeRfq?.id]);
 
   const bestOverallQuote = useMemo(() => {
     if (!latestQuotes.length) return null;
@@ -331,13 +336,13 @@ export function PurchaseWorkspace({
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e5e5e5] pb-5">
         <div>
           <div className="text-[13px] font-medium text-[#5e5d59]">
-            Purchase team
+            Purchasing & Tender Comparison
           </div>
           <h1 className="mt-0.5 text-[30px] font-semibold tracking-[-0.025em] text-[#141413]">
-            RFQ Issuance, Quote Comparison & Vendor Selection
+            RFQs & Quote Comparison
           </h1>
           <p className="mt-1 text-[15px] text-[#5e5d59]">
-            Issue unique-code RFQs, compare multi-channel quotes, and award per package or split per line.
+            Issue package RFQs, dispatch Excel sheets to vendors, compare versioned replies, and confirm awards.
           </p>
         </div>
 
@@ -525,45 +530,32 @@ export function PurchaseWorkspace({
       {/* Active RFQ Compare Quotes & Select Vendor */}
       {activeRfq ? (
         <div className="space-y-8">
-          {/* RFQ Metadata Strip */}
-          <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] px-6 py-4">
-            <div className="flex flex-wrap items-center gap-6">
-              <div>
-                <div className="text-[11px] font-medium text-[#87867f]">
-                  Unique RFQ code
+          {/* RFQ Metadata & 3-Stage Stepper Strip */}
+          <div className="space-y-4 rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-5">
+            <div className="flex flex-wrap items-center justify-between gap-4">
+              <div className="flex flex-wrap items-center gap-6">
+                <div>
+                  <div className="text-[11px] font-medium text-[#87867f]">RFQ Code</div>
+                  <div className="font-mono-index text-[15px] font-semibold text-[#141413]">
+                    {activeRfq.rfq_code}
+                  </div>
                 </div>
-                <div className="font-mono-index text-[15px] font-medium text-[#141413]">
-                  {activeRfq.rfq_code}
+                <div className="h-8 w-px bg-[#e5e5e5]" />
+                <div>
+                  <div className="text-[11px] font-medium text-[#87867f]">Due Date</div>
+                  <div className="text-[14px] font-medium text-[#141413]">
+                    {formatShortDate(activeRfq.due_date)}
+                  </div>
                 </div>
-              </div>
-              <div className="h-8 w-px bg-[#e5e5e5]" />
-              <div>
-                <div className="text-[11px] font-medium text-[#87867f]">
-                  Due date
-                </div>
-                <div className="text-[14px] font-medium text-[#141413]">
-                  {formatShortDate(activeRfq.due_date)}
-                </div>
-              </div>
-              <div className="h-8 w-px bg-[#e5e5e5]" />
-              <div>
-                <div className="text-[11px] font-medium text-[#87867f]">
-                  Status
-                </div>
-                <div className="text-[14px] font-medium capitalize text-[#141413]">
-                  {activeRfq.status}
+                <div className="h-8 w-px bg-[#e5e5e5]" />
+                <div>
+                  <div className="text-[11px] font-medium text-[#87867f]">Status</div>
+                  <div className="text-[14px] font-medium capitalize text-[#141413]">
+                    {activeRfq.status}
+                  </div>
                 </div>
               </div>
-            </div>
 
-            <div className="flex flex-wrap items-center gap-3">
-              <button
-                onClick={() => setShowVersions((v) => !v)}
-                className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#30302e]"
-              >
-                <GitCommitHorizontal className="h-3.5 w-3.5" />
-                {showVersions ? 'Hide Version Log' : `All Quote Versions (${activeRfq.quotes.length})`}
-              </button>
               <button
                 type="button"
                 onClick={async () => {
@@ -573,53 +565,45 @@ export function PurchaseWorkspace({
                   const url = `${window.location.origin}${window.location.pathname}?vendor_token=${encodeURIComponent(res.vendor_magic_token)}`;
                   window.open(url, '_blank');
                 }}
-                className="pressable inline-flex items-center gap-1.5 rounded-full bg-[#141413] px-3.5 py-1.5 text-[12px] font-medium text-white"
+                className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-3.5 py-1.5 text-[12px] font-medium text-[#141413] hover:border-[#141413]"
               >
-                Open Vendor Invite Link <ArrowRight className="h-3 w-3" />
+                Preview Vendor Portal <ArrowRight className="h-3 w-3" />
               </button>
+            </div>
+
+            {/* Focused 3-Step Sub-Navigation */}
+            <div className="flex flex-wrap gap-1.5 border-t border-[#e5e5e5] pt-3.5">
+              {[
+                { id: 'dispatch' as const, label: `1. Send to Vendors (${activeRfq.vendor_ids.length})` },
+                { id: 'collect' as const, label: `2. Collect Quotes (${activeRfq.quotes.length} versions)` },
+                { id: 'compare' as const, label: `3. Compare & Award (${latestQuotes.length})` },
+              ].map((step) => {
+                const active = rfqStage === step.id;
+                return (
+                  <button
+                    key={step.id}
+                    type="button"
+                    onClick={() => setRfqStage(step.id)}
+                    className={`pressable rounded-full px-4 py-1.5 text-[12.5px] font-medium transition-colors ${
+                      active
+                        ? 'bg-[#141413] text-white'
+                        : 'border border-[#e5e5e5] bg-white text-[#5e5d59] hover:text-[#141413]'
+                    }`}
+                  >
+                    {step.label}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
-          {/* Version History Drawer */}
-          {showVersions && (
-            <div className="rounded-2xl border border-[#e5e5e5] bg-white p-5">
-              <div className="font-mono-index mb-3 text-[11px] tracking-[0.1em] text-[#87867f] uppercase">
-                SAVED QUOTE VERSIONS (MATCHED BY {activeRfq.rfq_code})
-              </div>
-              <div className="divide-y divide-[#e5e5e5]">
-                {activeRfq.quotes.map((q) => (
-                  <div key={q.id} className="flex flex-wrap items-center justify-between gap-3 py-2.5 text-[13px]">
-                    <div className="flex items-center gap-3">
-                      <span className="font-mono-index rounded bg-[#f7f7f7] px-2 py-0.5 text-[11px] font-semibold">
-                        v{q.version}
-                      </span>
-                      <span className="font-medium text-[#141413]">{q.vendor_name}</span>
-                      <ChannelBadge channel={q.channel} />
-                      {q.is_latest === 1 && (
-                        <span className="rounded-full bg-[#eef7f2] px-2 py-0.5 text-[10px] font-semibold text-[#1b6b46]">
-                          LATEST
-                        </span>
-                      )}
-                    </div>
-                    <div className="flex items-center gap-4">
-                      <span className="text-[12px] text-[#5e5d59]">{q.notes}</span>
-                      <span className="tabular-nums font-semibold text-[#141413]">
-                        {formatCurrency(q.total_amount)}
-                      </span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </div>
-          )}
-
-          {/* One-Click Send RFQ Excel (Email & WhatsApp) + Auto-Capture Returned Excel */}
-          <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-            <div className="rounded-2xl border border-[#e5e5e5] bg-white p-6 lg:col-span-7">
+          {/* Stage 1: Send RFQ to Vendors */}
+          {rfqStage === 'dispatch' && (
+            <div className="rounded-2xl border border-[#e5e5e5] bg-white p-6">
               <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e5e5] pb-4">
                 <div>
-                  <h3 className="text-[16px] font-semibold text-[#141413]">
-                    Send RFQ Excel to Vendors (One-Click)
+                  <h3 className="text-[17px] font-semibold text-[#141413]">
+                    Send RFQ Excel to Invited Vendors
                   </h3>
                   <p className="text-[13px] text-[#5e5d59]">
                     Exports <span className="font-mono-index text-[12px] text-[#141413]">{activeRfq.rfq_code}.xlsx</span> with embedded RFQ code and launches Email or WhatsApp.
@@ -631,7 +615,7 @@ export function PurchaseWorkspace({
                   className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-3.5 py-1.5 text-[12px] font-medium text-[#141413] hover:bg-[#f0f0f0]"
                 >
                   <Download className="h-3.5 w-3.5" />
-                  Download RFQ Excel
+                  Download Blank RFQ Excel
                 </button>
               </div>
 
@@ -641,7 +625,7 @@ export function PurchaseWorkspace({
                   .map((v) => {
                     const sentChannels = dispatched[v.id] || [];
                     return (
-                      <div key={v.id} className="flex flex-wrap items-center justify-between gap-3 py-3">
+                      <div key={v.id} className="flex flex-wrap items-center justify-between gap-3 py-3.5">
                         <div>
                           <div className="text-[14px] font-medium text-[#141413]">{v.name}</div>
                           <div className="text-[12px] text-[#5e5d59]">{v.email} · {v.specialty}</div>
@@ -661,7 +645,7 @@ export function PurchaseWorkspace({
                             className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-[#ffffff] px-3.5 py-1.5 text-[12px] font-medium text-[#141413] hover:border-[#0066cc] hover:text-[#0066cc]"
                           >
                             <Mail className="h-3.5 w-3.5 text-[#0066cc]" />
-                            {sentChannels.includes('Email') ? 'Sent Email' : 'Send on Email'}
+                            {sentChannels.includes('Email') ? 'Sent Email' : 'Send Email'}
                           </button>
                           <button
                             type="button"
@@ -669,7 +653,7 @@ export function PurchaseWorkspace({
                             className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#1b6b46]/30 bg-[#eef7f2] px-3.5 py-1.5 text-[12px] font-medium text-[#1b6b46] hover:bg-[#1b6b46] hover:text-white"
                           >
                             <MessageCircle className="h-3.5 w-3.5" />
-                            {sentChannels.includes('WhatsApp') ? 'Sent WhatsApp' : 'Send on WhatsApp'}
+                            {sentChannels.includes('WhatsApp') ? 'Sent WhatsApp' : 'Send WhatsApp'}
                           </button>
                         </div>
                       </div>
@@ -677,74 +661,120 @@ export function PurchaseWorkspace({
                   })}
               </div>
             </div>
+          )}
 
-            <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6 lg:col-span-5">
-              <div className="flex items-center justify-between">
-                <h3 className="text-[16px] font-semibold text-[#141413]">
-                  Auto-Capture Returned Excel
-                </h3>
-                <FileSpreadsheet className="h-4 w-4 text-[#1b6b46]" />
-              </div>
-              <p className="mt-1 text-[13px] text-[#5e5d59]">
-                Drop a vendor&apos;s filled <span className="font-mono-index text-[12px]">.xlsx</span> reply from Email or WhatsApp. System reads the RFQ code automatically and saves the quote version.
-              </p>
+          {/* Stage 2: Collect Quotes & Revision Log */}
+          {rfqStage === 'collect' && (
+            <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
+              <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6 lg:col-span-5">
+                <div className="flex items-center justify-between">
+                  <h3 className="text-[16px] font-semibold text-[#141413]">
+                    Upload Returned Vendor Excel
+                  </h3>
+                  <FileSpreadsheet className="h-4 w-4 text-[#1b6b46]" />
+                </div>
+                <p className="mt-1 text-[13px] text-[#5e5d59]">
+                  Upload any filled <span className="font-mono-index text-[12px]">.xlsx</span> sheet returned via Email or WhatsApp. The RFQ code and line rates are captured automatically.
+                </p>
 
-              <div className="mt-4 grid grid-cols-2 gap-2.5">
-                <div>
-                  <label className="block text-[11px] font-medium text-[#5e5d59]">Vendor</label>
-                  <select
-                    value={replyVendorId}
-                    onChange={(e) => setReplyVendorId(e.target.value)}
-                    className="mt-1 h-9 w-full rounded-lg border border-[#e5e5e5] bg-white px-2.5 text-[12px] outline-none"
+                <div className="mt-4 grid grid-cols-2 gap-2.5">
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#5e5d59]">Vendor</label>
+                    <select
+                      value={replyVendorId}
+                      onChange={(e) => setReplyVendorId(e.target.value)}
+                      className="mt-1 h-9 w-full rounded-lg border border-[#e5e5e5] bg-white px-2.5 text-[12px] outline-none"
+                    >
+                      {vendors.map((v) => (
+                        <option key={v.id} value={v.id}>{v.name}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label className="block text-[11px] font-medium text-[#5e5d59]">Channel</label>
+                    <select
+                      value={replyChannel}
+                      onChange={(e) => setReplyChannel(e.target.value as QuoteChannel)}
+                      className="mt-1 h-9 w-full rounded-lg border border-[#e5e5e5] bg-white px-2.5 text-[12px] outline-none"
+                    >
+                      <option value="WhatsApp">WhatsApp</option>
+                      <option value="Email">Email</option>
+                      <option value="Portal">Portal</option>
+                    </select>
+                  </div>
+                </div>
+
+                <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#c2c0b6] bg-white px-4 py-5 text-[13px] font-medium text-[#141413] hover:border-[#141413]">
+                  <Upload className="h-4 w-4 text-[#ff385c]" />
+                  <span>{uploadingReply ? 'Capturing RFQ code & rates...' : 'Select filled vendor .xlsx reply'}</span>
+                  <input
+                    type="file"
+                    accept=".xlsx"
+                    className="hidden"
+                    onChange={(e) => {
+                      const f = e.target.files?.[0];
+                      if (f) void handleReturnedExcelUpload(f);
+                      e.target.value = '';
+                    }}
+                  />
+                </label>
+
+                <div className="mt-3 text-right">
+                  <button
+                    type="button"
+                    onClick={() => void downloadRfqExcel(activeRfq.id, activeRfq.rfq_code, true)}
+                    className="text-[12px] font-medium text-[#0066cc] hover:underline"
                   >
-                    {vendors.map((v) => (
-                      <option key={v.id} value={v.id}>{v.name}</option>
+                    Download sample filled Excel
+                  </button>
+                </div>
+              </div>
+
+              <div className="rounded-2xl border border-[#e5e5e5] bg-white p-6 lg:col-span-7">
+                <div className="flex items-center justify-between border-b border-[#e5e5e5] pb-3">
+                  <div className="flex items-center gap-2 text-[16px] font-semibold text-[#141413]">
+                    <GitCommitHorizontal className="h-4 w-4 text-[#0066cc]" />
+                    Quote Version History ({activeRfq.quotes.length})
+                  </div>
+                  <span className="font-mono-index text-[11px] text-[#87867f]">{activeRfq.rfq_code}</span>
+                </div>
+
+                {activeRfq.quotes.length > 0 ? (
+                  <div className="divide-y divide-[#e5e5e5]">
+                    {activeRfq.quotes.map((q) => (
+                      <div key={q.id} className="flex flex-wrap items-center justify-between gap-3 py-3 text-[13px]">
+                        <div className="flex items-center gap-2.5">
+                          <span className="font-mono-index rounded bg-[#f7f7f7] px-2 py-0.5 text-[11px] font-semibold">
+                            v{q.version}
+                          </span>
+                          <span className="font-medium text-[#141413]">{q.vendor_name}</span>
+                          <ChannelBadge channel={q.channel} />
+                          {q.is_latest === 1 && (
+                            <span className="rounded-full bg-[#eef7f2] px-2 py-0.5 text-[10px] font-semibold text-[#1b6b46]">
+                              LATEST
+                            </span>
+                          )}
+                        </div>
+                        <div className="flex items-center gap-4">
+                          <span className="text-[12px] text-[#5e5d59]">{q.notes}</span>
+                          <span className="tabular-nums font-semibold text-[#141413]">
+                            {formatCurrency(q.total_amount)}
+                          </span>
+                        </div>
+                      </div>
                     ))}
-                  </select>
-                </div>
-                <div>
-                  <label className="block text-[11px] font-medium text-[#5e5d59]">Received via</label>
-                  <select
-                    value={replyChannel}
-                    onChange={(e) => setReplyChannel(e.target.value as QuoteChannel)}
-                    className="mt-1 h-9 w-full rounded-lg border border-[#e5e5e5] bg-white px-2.5 text-[12px] outline-none"
-                  >
-                    <option value="WhatsApp">WhatsApp</option>
-                    <option value="Email">Email</option>
-                    <option value="Portal">Portal</option>
-                  </select>
-                </div>
-              </div>
-
-              <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#c2c0b6] bg-white px-4 py-4 text-[13px] font-medium text-[#141413] hover:border-[#141413]">
-                <Upload className="h-4 w-4 text-[#ff385c]" />
-                <span>{uploadingReply ? 'Auto-capturing RFQ code & rates...' : 'Upload filled vendor .xlsx reply'}</span>
-                <input
-                  type="file"
-                  accept=".xlsx"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) void handleReturnedExcelUpload(f);
-                    e.target.value = '';
-                  }}
-                />
-              </label>
-
-              <div className="mt-2.5 text-right">
-                <button
-                  type="button"
-                  onClick={() => void downloadRfqExcel(activeRfq.id, activeRfq.rfq_code, true)}
-                  className="text-[12px] font-medium text-[#0066cc] hover:underline"
-                >
-                  Download sample filled Excel to test auto-capture
-                </button>
+                  </div>
+                ) : (
+                  <div className="py-10 text-center text-[13.5px] text-[#87867f]">
+                    No quotes captured yet for {activeRfq.rfq_code}. Upload a filled sheet on the left or share a Portal Link.
+                  </div>
+                )}
               </div>
             </div>
-          </div>
+          )}
 
-          {/* Compare Quotes Matrix */}
-          {latestQuotes.length > 0 ? (
+          {/* Stage 3: Compare Quotes Matrix */}
+          {rfqStage === 'compare' && (latestQuotes.length > 0 ? (
             <div className="space-y-6">
               <div className="flex flex-wrap items-center justify-between gap-4">
                 <div>
@@ -971,11 +1001,11 @@ export function PurchaseWorkspace({
                   </button>
                 </div>
 
-                {/* Dashed Box: PO Software (Outside this scope) */}
+                {/* External PO Handoff Boundary */}
                 <div className="rounded-2xl border-2 border-dashed border-[#c2c0b6] bg-[#ffffff] p-6 lg:col-span-5">
                   <div className="flex items-center justify-between">
                     <span className="text-[12px] font-semibold text-[#5e5d59]">
-                      PO software · Outside this scope
+                      External PO Handoff
                     </span>
                     <ExternalLink className="h-4 w-4 text-[#87867f]" />
                   </div>
@@ -1031,21 +1061,24 @@ export function PurchaseWorkspace({
               <p className="text-[15px] text-[#5e5d59]">
                 No vendor quotes saved yet for <strong className="text-[#141413]">{activeRfq.rfq_code}</strong>.
               </p>
-              <button
-                type="button"
-                onClick={async () => {
-                  const firstVendorId = activeRfq.vendor_ids[0] || vendors[0]?.id;
-                  if (!firstVendorId) return;
-                  const res = await createVendorMagicLink(activeRfq.id, firstVendorId, 'Email');
-                  const url = `${window.location.origin}${window.location.pathname}?vendor_token=${encodeURIComponent(res.vendor_magic_token)}`;
-                  window.open(url, '_blank');
-                }}
-                className="pressable mt-4 inline-flex items-center gap-2 rounded-full bg-[#141413] px-5 py-2 text-[13px] font-medium text-white"
-              >
-                Open Private Vendor Link <ArrowRight className="h-3.5 w-3.5" />
-              </button>
+              <div className="mt-4 flex flex-wrap justify-center gap-3">
+                <button
+                  type="button"
+                  onClick={() => setRfqStage('dispatch')}
+                  className="pressable inline-flex items-center gap-2 rounded-full bg-[#ff385c] px-5 py-2 text-[13px] font-medium text-white hover:bg-[#e00b41]"
+                >
+                  Send RFQ to Vendors <ArrowRight className="h-3.5 w-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRfqStage('collect')}
+                  className="pressable inline-flex items-center gap-2 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-5 py-2 text-[13px] font-medium text-[#141413]"
+                >
+                  Upload Returned Excel
+                </button>
+              </div>
             </div>
-          )}
+          ))}
         </div>
       ) : (
         <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-10 text-center text-[#5e5d59]">
