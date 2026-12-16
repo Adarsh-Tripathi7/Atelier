@@ -688,13 +688,6 @@ export function App() {
 
             <ThemeToggle />
 
-            <a
-              href="#/"
-              className="hidden rounded-full border border-[#e5e5e5] bg-white px-3 py-1 text-[12px] font-medium text-[#5e5d59] hover:border-[#141413] hover:text-[#141413] sm:inline-flex"
-            >
-              Website
-            </a>
-
             <button
               type="button"
               onClick={handleSignOut}
