@@ -60,17 +60,16 @@ const ALL_NAV_ITEMS: Array<{
   label: string;
   icon: typeof Compass;
   roles: UserRole[];
-  requiresMultiClient?: boolean;
+  matchTabs?: WorkspaceTab[];
   superAdminOnly?: boolean;
 }> = [
-  { id: 'overview', label: 'Flow Blueprint', icon: Compass, roles: ['Admin', 'Design & Techno-Commercial', 'Purchase'] },
-  { id: 'admin', label: 'Admin', icon: Users, roles: ['Admin'] },
-  { id: 'boq', label: 'BOQ Studio', icon: FileSpreadsheet, roles: ['Admin', 'Design & Techno-Commercial'] },
-  { id: 'purchase', label: 'Purchase & Compare', icon: Scale, roles: ['Admin', 'Purchase'] },
-  { id: 'vendor', label: 'Vendor Simulator', icon: MessageSquare, roles: ['Admin'], superAdminOnly: true },
+  { id: 'overview', label: 'Overview', icon: Compass, roles: ['Admin', 'Design & Techno-Commercial', 'Purchase'] },
+  { id: 'boq', label: 'BOQ & Packages', icon: FileSpreadsheet, roles: ['Admin', 'Design & Techno-Commercial'] },
+  { id: 'purchase', label: 'RFQs & Quotes', icon: Scale, roles: ['Admin', 'Purchase'] },
   { id: 'history', label: 'Price History', icon: History, roles: ['Admin', 'Design & Techno-Commercial', 'Purchase'] },
-  { id: 'client_portal', label: 'Client Portal', icon: ShieldCheck, roles: ['Admin', 'Client'], requiresMultiClient: true },
-  { id: 'billing', label: 'Billing & Portals', icon: CreditCard, roles: ['Admin'] },
+  { id: 'admin', label: 'Studio & Settings', icon: Users, roles: ['Admin'], matchTabs: ['admin', 'billing', 'client_portal'] },
+  { id: 'client_portal', label: 'Client Portal', icon: ShieldCheck, roles: ['Client'] },
+  { id: 'vendor', label: 'Vendor Simulator', icon: MessageSquare, roles: ['Admin'], superAdminOnly: true },
 ];
 
 export function App() {
@@ -190,13 +189,11 @@ export function App() {
   const visibleNavItems = useMemo(() => {
     if (!session) return [];
     if (session.mode === 'super_admin') return ALL_NAV_ITEMS;
-    const isMultiClient = data?.active_organization.portal_mode === 'multi_client';
     return ALL_NAV_ITEMS.filter((item) => {
       if (item.superAdminOnly) return false;
-      if (item.requiresMultiClient && !isMultiClient && session.user.role !== 'Client') return false;
       return item.roles.includes(session.user.role);
     });
-  }, [session, data?.active_organization.portal_mode]);
+  }, [session]);
 
   const refreshHistory = async (orgId: string): Promise<PriceHistoryEntry[]> => {
     try {
@@ -563,7 +560,7 @@ export function App() {
             <nav className="flex items-center gap-1 overflow-x-auto">
               {visibleNavItems.map((item) => {
                 const Icon = item.icon;
-                const isActive = activeTab === item.id;
+                const isActive = item.matchTabs ? item.matchTabs.includes(activeTab) : activeTab === item.id;
                 const badgeCount =
                   item.id === 'boq' && activeBundle?.error_report.length
                     ? activeBundle.error_report.length
@@ -634,6 +631,55 @@ export function App() {
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             >
+              {session.user.role === 'Admin' &&
+                (activeTab === 'admin' || activeTab === 'billing' || activeTab === 'client_portal') && (
+                  <div className="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e5e5] pb-4">
+                    <div className="inline-flex flex-wrap gap-1 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] p-1">
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('admin')}
+                        className={`pressable inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium ${
+                          activeTab === 'admin'
+                            ? 'bg-[#141413] text-white'
+                            : 'text-[#5e5d59] hover:text-[#141413]'
+                        }`}
+                      >
+                        <Users className="h-3.5 w-3.5" />
+                        Projects & Team
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setActiveTab('billing')}
+                        className={`pressable inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium ${
+                          activeTab === 'billing'
+                            ? 'bg-[#141413] text-white'
+                            : 'text-[#5e5d59] hover:text-[#141413]'
+                        }`}
+                      >
+                        <CreditCard className="h-3.5 w-3.5" />
+                        Plan & Client Portals
+                      </button>
+                      {activeOrg?.portal_mode === 'multi_client' && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('client_portal')}
+                          className={`pressable inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium ${
+                            activeTab === 'client_portal'
+                              ? 'bg-[#141413] text-white'
+                              : 'text-[#5e5d59] hover:text-[#141413]'
+                          }`}
+                        >
+                          <ShieldCheck className="h-3.5 w-3.5" />
+                          Client Portal View
+                        </button>
+                      )}
+                    </div>
+                    <span className="text-[12px] text-[#5e5d59]">
+                      Workspace administration & portal permissions
+                    </span>
+                  </div>
+                )}
+
               {activeTab === 'overview' && (
                 <WorkflowOverview
                   bundle={activeBundle}
@@ -827,8 +873,8 @@ export function App() {
       <footer className="dark-band mt-auto bg-[#141413] text-[#ffffff]">
         <div className="mx-auto max-w-[1280px] px-4 py-10 sm:px-8">
           <div className="flex flex-wrap items-center justify-between gap-4 text-[12px] text-[#87867f]">
-            <span>Atelier RFQ · Role-Isolated Multi-Tenant & Single-Client SaaS</span>
-            <span>PO software remains separate (outside v1.0 scope)</span>
+            <span>Atelier RFQ · Interior Procurement & Rate Intelligence</span>
+            <span>Purchase Orders are issued in your external accounting software</span>
           </div>
         </div>
       </footer>
