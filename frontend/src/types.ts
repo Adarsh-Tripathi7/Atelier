@@ -17,10 +17,21 @@ export type WorkspaceTab =
   | 'boq'
   | 'purchase'
   | 'vendor'
+  | 'vendor_portal'
   | 'history'
   | 'client_portal'
   | 'billing'
   | 'founder';
+
+export type PermissionKey =
+  | 'overview'
+  | 'boq'
+  | 'rfqs'
+  | 'price_history'
+  | 'manage_team'
+  | 'billing'
+  | 'client_portal'
+  | 'vendor_portal';
 
 export interface PlanLimits {
   max_active_projects: number;
@@ -138,7 +149,26 @@ export interface User {
   company: string;
   phone?: string;
   avatar_initials: string;
+  permissions?: PermissionKey[];
   created_at: string;
+}
+
+export interface VendorBestLineRate {
+  rate: number;
+  vendor_id: string;
+  vendor_name: string;
+  lead_time_days: number;
+}
+
+export interface VendorRfqOverview extends Rfq {
+  project_name: string;
+  client_name: string;
+  boq_items: BoqItem[];
+  best_overall_quote_id: string | null;
+  best_overall_amount: number | null;
+  best_overall_vendor_id: string | null;
+  best_overall_vendor_name: string | null;
+  best_line_rates: Record<string, VendorBestLineRate>;
 }
 
 export interface Project {

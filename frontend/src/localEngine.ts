@@ -14,6 +14,7 @@ import type {
   Organization,
   Package,
   PaymentRecord,
+  PermissionKey,
   PlanSpec,
   PortalMode,
   PriceHistoryEntry,
@@ -24,9 +25,23 @@ import type {
   Rfq,
   Selection,
   User,
+  VendorBestLineRate,
+  VendorRfqOverview,
 } from './types';
 
-const STORAGE_KEY = 'atelier_rfq_gh_pages_v3';
+const STORAGE_KEY = 'atelier_rfq_gh_pages_v4';
+
+export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
+  Admin: ['overview', 'boq', 'rfqs', 'price_history', 'manage_team', 'billing', 'client_portal'],
+  'Design & Techno-Commercial': ['overview', 'boq', 'price_history'],
+  Purchase: ['overview', 'rfqs', 'price_history'],
+  Client: ['client_portal'],
+  Vendor: ['vendor_portal'],
+};
+
+export function defaultPermissionsForRole(role: string): PermissionKey[] {
+  return [...(DEFAULT_ROLE_PERMISSIONS[role] || ['overview'])];
+}
 
 export const PLANS: PlanSpec[] = [
   {
@@ -376,7 +391,8 @@ function seedState(): LocalDbState {
 
   const passwords: Record<string, string> = {};
   users.forEach((u) => {
-    if (u.role !== 'Vendor') passwords[u.email.toLowerCase()] = 'atelier2026';
+    u.permissions = defaultPermissionsForRole(u.role);
+    passwords[u.email.toLowerCase()] = 'atelier2026';
   });
 
   return {
@@ -401,6 +417,7 @@ function migrateParsedState(parsed: LocalDbState, seeded: LocalDbState): LocalDb
   if (!Array.isArray(parsed.payments) || parsed.payments.length === 0) {
     parsed.payments = seeded.payments;
   }
+  if (!parsed.passwords) parsed.passwords = {};
   parsed.organizations.forEach((o) => {
     if (o.access_granted === undefined) {
       o.access_granted = o.subscription_status === 'active' || o.subscription_status === 'trialing' ? 1 : 0;
@@ -411,12 +428,24 @@ function migrateParsedState(parsed: LocalDbState, seeded: LocalDbState): LocalDb
     if (o.current_period_end === undefined) o.current_period_end = '2027-01-15T00:00:00Z';
     if (o.last_payment_ref === undefined) o.last_payment_ref = '';
   });
+  parsed.users.forEach((u) => {
+    if (!Array.isArray(u.permissions) || u.permissions.length === 0) {
+      u.permissions = defaultPermissionsForRole(u.role);
+    }
+    const emailKey = u.email.toLowerCase();
+    if (!parsed.passwords[emailKey]) {
+      parsed.passwords[emailKey] = 'atelier2026';
+    }
+  });
   return parsed;
 }
 
 function loadState(): LocalDbState {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('atelier_rfq_gh_pages_v2');
+    const raw =
+      localStorage.getItem(STORAGE_KEY) ||
+      localStorage.getItem('atelier_rfq_gh_pages_v3') ||
+      localStorage.getItem('atelier_rfq_gh_pages_v2');
     if (raw) {
       const parsed = migrateParsedState(JSON.parse(raw) as LocalDbState, seedState());
       saveState(parsed);
@@ -540,6 +569,7 @@ export function localSignup(payload: {
     specialty: 'Workspace Owner',
     company: payload.org_name.trim(),
     avatar_initials: initials,
+    permissions: defaultPermissionsForRole('Admin'),
     created_at: created,
   };
   state.users.push(adminUser);
@@ -569,16 +599,17 @@ export function localLogin(email: string, password: string): { user: User; boots
   const state = loadState();
   const normalized = email.trim().toLowerCase();
   const found = state.users.find((u) => u.email.toLowerCase() === normalized);
-  if (!found || found.role === 'Vendor') {
+  if (!found) {
     throw new Error(
-      !found
-        ? `No account found for '${normalized}' in this browser. If created on another browser/device, open the employee's Invite Link first.`
-        : 'Invalid email or password.',
+      `No account found for '${normalized}' in this browser. If created on another browser/device, open the employee's Invite Link first.`,
     );
   }
   const storedPw = state.passwords?.[normalized] ?? 'atelier2026';
   if (password !== storedPw && !(storedPw === 'atelier2026' && password.trim() === 'atelier2026')) {
     throw new Error('Invalid email or password.');
+  }
+  if (!Array.isArray(found.permissions) || found.permissions.length === 0) {
+    found.permissions = defaultPermissionsForRole(found.role);
   }
   return { user: found, bootstrap: localBootstrap(found.org_id) };
 }
@@ -1112,6 +1143,7 @@ export function localCreateUser(payload: {
   company: string;
   phone?: string;
   password?: string;
+  permissions?: PermissionKey[];
   org_id?: string;
 }): User {
   const state = loadState();
@@ -1129,8 +1161,8 @@ export function localCreateUser(payload: {
     throw new Error('Name and email are required.');
   }
   const rawPassword = (payload.password || '').trim() || 'atelier2026';
-  if (payload.role !== 'Vendor' && rawPassword.length < 6) {
-    throw new Error('Team member password must be at least 6 characters.');
+  if (rawPassword.length < 6) {
+    throw new Error('Member password must be at least 6 characters.');
   }
   const dup =
     payload.role !== 'Vendor'
@@ -1141,6 +1173,9 @@ export function localCreateUser(payload: {
   }
 
   const initials = payload.name.trim().split(/\s+/).map((p) => p[0]?.toUpperCase() || '').join('').slice(0, 2) || 'TM';
+  const perms = payload.permissions?.length
+    ? [...payload.permissions]
+    : defaultPermissionsForRole(payload.role);
   const user: User = {
     id: uid('u'),
     org_id: oid,
@@ -1151,13 +1186,12 @@ export function localCreateUser(payload: {
     company: payload.company.trim(),
     phone: (payload.phone || '').trim(),
     avatar_initials: initials,
+    permissions: perms,
     created_at: nowIso(),
   };
   state.users.push(user);
-  if (user.role !== 'Vendor') {
-    if (!state.passwords) state.passwords = {};
-    state.passwords[normalizedEmail] = rawPassword;
-  }
+  if (!state.passwords) state.passwords = {};
+  state.passwords[normalizedEmail] = rawPassword;
   addAudit(state, oid, 'Admin', 'user_onboarded', `Added ${user.name} (${user.role}).`);
   saveState(state);
   return user;
@@ -1169,15 +1203,85 @@ export function localUpdateUserPassword(userId: string, password: string): { ok:
   const state = loadState();
   const user = state.users.find((u) => u.id === userId);
   if (!user) throw new Error('Team member not found.');
-  if (user.role === 'Vendor') {
-    throw new Error('Vendors use RFQ magic links and do not have workspace login passwords.');
-  }
   requireActiveAccess(state, user.org_id || state.organizations[0].id);
   if (!state.passwords) state.passwords = {};
   state.passwords[user.email.toLowerCase()] = rawPw;
   addAudit(state, user.org_id || 'org-meridian', 'Admin', 'user_password_updated', `Updated login password for ${user.name} (${user.email}).`);
   saveState(state);
   return { ok: true };
+}
+
+export function localUpdateUserPermissions(
+  userId: string,
+  permissions: PermissionKey[],
+): User {
+  const state = loadState();
+  const user = state.users.find((u) => u.id === userId);
+  if (!user) throw new Error('Team member not found.');
+  requireActiveAccess(state, user.org_id || state.organizations[0].id);
+  user.permissions = Array.from(new Set(permissions));
+  addAudit(
+    state,
+    user.org_id || 'org-meridian',
+    'Admin',
+    'user_permissions_updated',
+    `Updated permissions for ${user.name} (${user.permissions.length} granted).`,
+  );
+  saveState(state);
+  return { ...user };
+}
+
+export function localGetVendorAllRfqs(orgId = 'org-meridian'): VendorRfqOverview[] {
+  const state = loadState();
+  return state.rfqs
+    .filter((r) => r.org_id === orgId)
+    .slice()
+    .reverse()
+    .map((r) => {
+      const proj = state.projects.find((p) => p.id === r.project_id);
+      const boq_items = state.boq_items.filter(
+        (b) => b.package_id && r.package_ids.includes(b.package_id),
+      );
+      const quotes = state.quotes.filter((q) => q.rfq_id === r.id).slice().reverse();
+      const latestQuotes = quotes.filter((q) => q.is_latest === 1);
+      const bestOverall =
+        latestQuotes.length > 0
+          ? latestQuotes.reduce((best, q) => (q.total_amount < best.total_amount ? q : best), latestQuotes[0])
+          : null;
+      const best_line_rates: Record<string, VendorBestLineRate> = {};
+      boq_items.forEach((item) => {
+        let bestCandidate: VendorBestLineRate | null = null;
+        latestQuotes.forEach((q) => {
+          const qi = q.items.find((x) => x.boq_item_id === item.id);
+          if (qi && qi.unit_rate > 0) {
+            if (!bestCandidate || qi.unit_rate < bestCandidate.rate) {
+              bestCandidate = {
+                rate: qi.unit_rate,
+                vendor_id: q.vendor_id,
+                vendor_name: q.vendor_name,
+                lead_time_days: qi.lead_time_days,
+              };
+            }
+          }
+        });
+        if (bestCandidate) {
+          best_line_rates[item.id] = bestCandidate;
+        }
+      });
+
+      return {
+        ...r,
+        project_name: proj?.name || 'Interior Project',
+        client_name: proj?.client || '',
+        boq_items,
+        quotes,
+        best_overall_quote_id: bestOverall?.id || null,
+        best_overall_amount: bestOverall?.total_amount ?? null,
+        best_overall_vendor_id: bestOverall?.vendor_id || null,
+        best_overall_vendor_name: bestOverall?.vendor_name || null,
+        best_line_rates,
+      };
+    });
 }
 
 export function localCreateProject(payload: {

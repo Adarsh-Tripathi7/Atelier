@@ -5,11 +5,13 @@ import type {
   IsolatedClientPayload,
   IsolatedVendorPayload,
   PaymentRecord,
+  PermissionKey,
   PortalMode,
   PriceHistoryEntry,
   ProjectBundle,
   QuoteChannel,
   User,
+  VendorRfqOverview,
 } from './types';
 import {
   localAcceptMemberInvite,
@@ -35,6 +37,7 @@ import {
   localGetIsolatedClientPortal,
   localGetIsolatedVendorPortal,
   localGetProject,
+  localGetVendorAllRfqs,
   localGoogleSignIn,
   localLogin,
   localResetPassword,
@@ -44,6 +47,7 @@ import {
   localSubmitQuote,
   localUpdateSubscription,
   localUpdateUserPassword,
+  localUpdateUserPermissions,
   localUploadAiBoq,
   localUploadExcelBoq,
   localUploadQuoteExcel,
@@ -462,6 +466,7 @@ export async function createUser(payload: {
   company: string;
   phone?: string;
   password?: string;
+  permissions?: PermissionKey[];
   org_id?: string;
 }): Promise<User> {
   if (!(await isBackendAvailable())) {
@@ -473,6 +478,29 @@ export async function createUser(payload: {
     body: JSON.stringify(payload),
   });
   return handleJson<User>(res);
+}
+
+export async function updateUserPermissions(
+  userId: string,
+  permissions: PermissionKey[],
+): Promise<User> {
+  if (!(await isBackendAvailable())) {
+    return localUpdateUserPermissions(userId, permissions);
+  }
+  const res = await fetch(`${BASE}/users/${encodeURIComponent(userId)}/permissions`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ permissions }),
+  });
+  return handleJson<User>(res);
+}
+
+export async function fetchVendorAllRfqs(orgId = 'org-meridian'): Promise<VendorRfqOverview[]> {
+  if (!(await isBackendAvailable())) {
+    return localGetVendorAllRfqs(orgId);
+  }
+  const res = await fetch(`${BASE}/vendor/rfqs?org_id=${encodeURIComponent(orgId)}`);
+  return handleJson<VendorRfqOverview[]>(res);
 }
 
 export async function updateUserPassword(
