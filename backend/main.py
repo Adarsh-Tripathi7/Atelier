@@ -393,6 +393,12 @@ def _bootstrap_for_org(org_id: Optional[str] = None, project_id: Optional[str] =
 
 # --- Core Endpoints ---
 
+@app.get("/")
+@app.head("/")
+def root_status() -> Dict[str, str]:
+    return {"status": "ok", "service": "Atelier RFQ API", "health": "/api/health"}
+
+
 @app.get("/api/health")
 def health() -> Dict[str, str]:
     return {"status": "ok", "engine": "Python FastAPI + Multi-Tenant SaaS + openpyxl"}

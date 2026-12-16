@@ -52,8 +52,9 @@ import {
 } from './localEngine';
 
 const API_OVERRIDE_KEY = 'atelier_custom_api_url';
+const DEFAULT_CLOUD_API = 'https://atelier-65tl.onrender.com';
 
-function resolveApiBase(): { base: string; isRemoteConfigured: boolean } {
+function resolveApiBase(): { base: string; isRemoteConfigured: boolean; forceBrowser: boolean } {
   if (typeof window !== 'undefined') {
     const paramApi = new URLSearchParams(window.location.search).get('api');
     if (paramApi !== null) {
@@ -65,23 +66,37 @@ function resolveApiBase(): { base: string; isRemoteConfigured: boolean } {
       }
     }
     const storedOverride = localStorage.getItem(API_OVERRIDE_KEY)?.trim().replace(/\/+$/, '');
+    if (storedOverride === 'local') {
+      return { base: '/api', isRemoteConfigured: false, forceBrowser: true };
+    }
     if (storedOverride) {
-      return { base: `${storedOverride}/api`, isRemoteConfigured: true };
+      return { base: `${storedOverride}/api`, isRemoteConfigured: true, forceBrowser: false };
     }
   }
   const envUrl = (import.meta.env.VITE_API_BASE_URL as string | undefined)?.trim().replace(/\/+$/, '');
   if (envUrl) {
-    return { base: `${envUrl}/api`, isRemoteConfigured: true };
+    return { base: `${envUrl}/api`, isRemoteConfigured: true, forceBrowser: false };
   }
-  return { base: '/api', isRemoteConfigured: false };
+  if (typeof window !== 'undefined' && window.location.hostname.endsWith('github.io')) {
+    return { base: `${DEFAULT_CLOUD_API}/api`, isRemoteConfigured: true, forceBrowser: false };
+  }
+  return { base: '/api', isRemoteConfigured: false, forceBrowser: false };
 }
 
-const { base: BASE, isRemoteConfigured: HAS_REMOTE_API } = resolveApiBase();
+const {
+  base: BASE,
+  isRemoteConfigured: HAS_REMOTE_API,
+  forceBrowser: FORCE_BROWSER_MODE,
+} = resolveApiBase();
 
 let detectedBackend: boolean | null = null;
+let warmupPromise: Promise<boolean> | null = null;
 
-export async function isBackendAvailable(): Promise<boolean> {
-  if (detectedBackend !== null) return detectedBackend;
+async function probeHealth(): Promise<boolean> {
+  if (FORCE_BROWSER_MODE) {
+    detectedBackend = false;
+    return false;
+  }
   if (
     !HAS_REMOTE_API &&
     typeof window !== 'undefined' &&
@@ -91,17 +106,34 @@ export async function isBackendAvailable(): Promise<boolean> {
     return false;
   }
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), HAS_REMOTE_API ? 4000 : 1100);
+  const timer = setTimeout(() => controller.abort(), HAS_REMOTE_API ? 22000 : 1200);
   try {
     const res = await fetch(`${BASE}/health`, { signal: controller.signal });
     const ct = res.headers.get('content-type') || '';
-    detectedBackend = res.ok && ct.includes('application/json');
+    const ok = res.ok && ct.includes('application/json');
+    detectedBackend = ok ? true : HAS_REMOTE_API ? null : false;
+    return ok;
   } catch {
-    detectedBackend = false;
+    detectedBackend = HAS_REMOTE_API ? null : false;
+    return false;
   } finally {
     clearTimeout(timer);
   }
-  return detectedBackend;
+}
+
+if (typeof window !== 'undefined' && HAS_REMOTE_API) {
+  warmupPromise = probeHealth();
+}
+
+export async function isBackendAvailable(): Promise<boolean> {
+  if (detectedBackend === true) return true;
+  if (detectedBackend === false) return false;
+  if (warmupPromise) {
+    const ok = await warmupPromise;
+    warmupPromise = null;
+    if (ok || !HAS_REMOTE_API) return ok;
+  }
+  return probeHealth();
 }
 
 export function getEngineLabel(): 'fastapi' | 'browser' {
