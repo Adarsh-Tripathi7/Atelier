@@ -113,7 +113,8 @@ When building the website, the UI and data model should center around these core
 - **Package** (Group of BOQ lines from `package` column or copy-pasted directly)
 - **RFQ** (`unique RFQ code`, linked `packages`, invited `vendors`, `due date`, status)
 - **Quote & Quote Version** (Matched by `RFQ code`, `channel`: Portal/Email/WhatsApp, `version number`, line-item `rates`, `totals`, timestamp)
-- **Vendor Selection / Award** (`package-level` or `split line-level` assignment)
+- **Vendor Selection / Award & Purchase Orders** (`package-level` or `split line-level` assignment -> auto-generated per-vendor `PO-2026-xxx` workbook `.xlsx`, GST subtotal/grand total, and vendor acknowledgement)
+- **Notifications** (Role/user-scoped in-app Bell feed, unread toast popups, and out-of-app `window.Notification` desktop alerts)
 - **Price History Entry** (`item`, `unit`, `rate`, `vendor`, `project/RFQ reference`, `date`)
 
 ---
@@ -124,10 +125,11 @@ When building the website, the UI and data model should center around these core
 - **Executive UX Flow (5 Clean Studio Tabs):**
   - `Overview` (`WorkflowOverview.tsx`): Smart 4-stage project stepper (`Project & Vendors` → `BOQ & Packaging` → `RFQs & Quotes` → `Vendor Selection`), contextual Next Action card, 4 KPIs, and collapsible 6-stage reference diagram.
   - `BOQ & Packages` (`BoqStudio.tsx`): Quick Paste, Excel Upload, Brief/AI Reader, plus inline validation table with unit & package `<datalist>` pickers.
-  - `RFQs & Quotes` (`PurchaseWorkspace.tsx`): Focused 3-stage RFQ stepper (`1. Send to Vendors` · `2. Collect Quotes` · `3. Compare & Award`) + PO handoff JSON export.
+  - `RFQs & Quotes` (`PurchaseWorkspace.tsx`): Focused 3-stage RFQ stepper (`1. Send to Vendors` · `2. Collect Quotes` · `3. Compare & Award`), automatic per-vendor **Purchase Order (`PO-2026-xxx`)** generation on confirmation (supports both package & split-line awards, downloadable `.xlsx`, live vendor acknowledgement status & note, plus ERP handoff JSON export).
   - `Price History` (`PriceHistoryView.tsx`): Searchable item-wise benchmark archive.
   - `Studio & Settings` (`AdminWorkspace.tsx`, `BillingPortalsView.tsx`, `ClientPortalView.tsx`): Modal-driven `New Project` and `Add Member / Vendor` workflows (setting individual teammate & vendor login email, password, and granular permission flags + copy-credentials banner + `Set Password` + `Permissions` modal), subscription & client portal links, and client view preview.
-  - `Live Reverse-Auction Vendor Portal` (`VendorHubPortal.tsx` at `#/vendor-portal`): Logged-in vendors see every RFQ across all projects of the business, every competing bid ranked L1/L2/L3, and the current Best Bid overall and per BOQ line item, with 1-click beat-best helper and `.xlsx` quote upload/download.
+  - `Live Reverse-Auction & PO Vendor Portal` (`VendorHubPortal.tsx` at `#/vendor-portal`): Logged-in vendors toggle between **Open RFQs** (every business RFQ, competing bids ranked L1/L2/L3, Current Best Bid overall & per BOQ line item, `.xlsx` bid upload) and **My Purchase Orders** (every PO awarded to that vendor with itemized breakdown, GST total, `.xlsx` download, and **Acknowledge Purchase Order** confirmation back to the studio).
+  - `In-App & Out-of-App Notifications` (`NotificationCenter.tsx`): Header Bell feed with unread badge, mark-read controls, bottom-right live toast banner, 15s background polling against FastAPI (`GET /api/notifications`), and one-click **Enable Desktop Alerts** (`window.Notification` Web API) so both vendors (when a PO is issued) and studios (when a PO is acknowledged) receive in-app and OS desktop alerts.
 - **Visual System & Theme (`frontend/src/index.css` & `frontend/src/theme.tsx`):**
   - **Light mode:** `AntiqueWhite` (`#faebd7`) canvas, pure `#ffffff` elevated cards, `#f5e6d3` parchment accents, hairline borders, Rausch (`#ff385c`) CTA, Apple-inspired pill controls & tactile press interactions.
   - **Dark mode:** Deep obsidian (`#111112`) canvas, `#1c1c1e` cards, `#232326` secondary containers, warm gold `#fde68a` Moon / `#1d1d1f` Sun toggle (`ThemeToggle.tsx`), crisp `#f5f5f7` primary text, `#2997ff` links, and dark semantic status badges.
