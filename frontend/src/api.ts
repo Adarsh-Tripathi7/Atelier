@@ -12,12 +12,14 @@ import type {
   User,
 } from './types';
 import {
+  localAcceptMemberInvite,
   localApproveClientPortal,
   localApproveIsolatedClientPortal,
   localBillingCheckout,
   localBootstrap,
   localCopyPastePackage,
   localCreateClientPortal,
+  localCreateMemberInviteToken,
   localCreatePackagesFromBoq,
   localCreateProject,
   localCreateRfq,
@@ -425,6 +427,27 @@ export async function updateUserPassword(
     body: JSON.stringify({ password }),
   });
   return handleJson<{ ok: boolean }>(res);
+}
+
+export async function createMemberInviteUrl(
+  email: string,
+  password: string,
+  orgId?: string,
+): Promise<string> {
+  const base = `${window.location.origin}${window.location.pathname}`;
+  if (!(await isBackendAvailable())) {
+    const tok = localCreateMemberInviteToken(email, password, orgId);
+    return tok ? `${base}?member_invite=${encodeURIComponent(tok)}#/signin` : `${base}#/signin`;
+  }
+  return `${base}#/signin`;
+}
+
+export function acceptMemberInvite(token: string): {
+  email: string;
+  orgName: string;
+  role: string;
+} {
+  return localAcceptMemberInvite(token);
 }
 
 export async function createProject(payload: {

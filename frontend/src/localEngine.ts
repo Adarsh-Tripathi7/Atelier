@@ -570,13 +570,134 @@ export function localLogin(email: string, password: string): { user: User; boots
   const normalized = email.trim().toLowerCase();
   const found = state.users.find((u) => u.email.toLowerCase() === normalized);
   if (!found || found.role === 'Vendor') {
-    throw new Error('Invalid email or password.');
+    throw new Error(
+      !found
+        ? `No account found for '${normalized}' in this browser. If created on another browser/device, open the employee's Invite Link first.`
+        : 'Invalid email or password.',
+    );
   }
   const storedPw = state.passwords?.[normalized] ?? 'atelier2026';
   if (password !== storedPw && !(storedPw === 'atelier2026' && password.trim() === 'atelier2026')) {
     throw new Error('Invalid email or password.');
   }
   return { user: found, bootstrap: localBootstrap(found.org_id) };
+}
+
+function encodeBase64Url(json: string): string {
+  const bytes = new TextEncoder().encode(json);
+  let bin = '';
+  bytes.forEach((b) => {
+    bin += String.fromCharCode(b);
+  });
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+}
+
+function decodeBase64Url(token: string): string {
+  const pad = token.replace(/-/g, '+').replace(/_/g, '/');
+  const bin = atob(pad);
+  const bytes = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+  return new TextDecoder().decode(bytes);
+}
+
+export function localCreateMemberInviteToken(email: string, password: string, orgId?: string): string {
+  const state = loadState();
+  const normalized = email.trim().toLowerCase();
+  const user = state.users.find((u) => u.email.toLowerCase() === normalized);
+  if (!user) return '';
+  const oid = orgId || user.org_id || state.organizations[0].id;
+  const org = state.organizations.find((o) => o.id === oid) || state.organizations[0];
+  const proj = state.projects.find((p) => p.org_id === org.id) || null;
+  return encodeBase64Url(
+    JSON.stringify({
+      org: {
+        id: org.id,
+        name: org.name,
+        slug: org.slug,
+        portal_mode: org.portal_mode,
+        brand_color: org.brand_color,
+        plan_id: org.plan_id,
+      },
+      proj: proj
+        ? {
+            id: proj.id,
+            name: proj.name,
+            client: proj.client,
+            location: proj.location,
+            area_sqft: proj.area_sqft,
+            boq_route: proj.boq_route,
+            status: proj.status,
+          }
+        : null,
+      user,
+      pw: password,
+    }),
+  );
+}
+
+export function localAcceptMemberInvite(token: string): {
+  email: string;
+  orgName: string;
+  role: string;
+} {
+  const parsed = JSON.parse(decodeBase64Url(token)) as {
+    org: Partial<Organization> & { id: string; name: string };
+    proj: Partial<Project> & { id: string; name: string } | null;
+    user: User;
+    pw: string;
+  };
+  if (!parsed?.user?.email || !parsed?.org?.id) {
+    throw new Error('Invalid team invite link.');
+  }
+  const state = loadState();
+  const existingOrg = state.organizations.find((o) => o.id === parsed.org.id);
+  if (!existingOrg) {
+    state.organizations.push({
+      id: parsed.org.id,
+      name: parsed.org.name,
+      slug: parsed.org.slug || 'studio',
+      portal_mode: parsed.org.portal_mode || 'multi_client',
+      brand_color: parsed.org.brand_color || '#ff385c',
+      custom_domain: '',
+      plan_id: parsed.org.plan_id || 'multi_studio',
+      subscription_status: 'active',
+      access_granted: 1,
+      current_period_end: futureIso(30),
+      last_payment_ref: 'INVITE-ACTIVE',
+      ai_boq_used: 0,
+      billing_provider: 'razorpay',
+      created_at: nowIso(),
+    });
+  }
+  if (parsed.proj && !state.projects.some((p) => p.id === parsed.proj!.id)) {
+    state.projects.push({
+      id: parsed.proj.id,
+      org_id: parsed.org.id,
+      name: parsed.proj.name,
+      client: parsed.proj.client || parsed.org.name,
+      location: parsed.proj.location || 'Bengaluru, KA',
+      area_sqft: parsed.proj.area_sqft || 3000,
+      boq_route: (parsed.proj.boq_route as BoqRoute) || 'excel',
+      status: parsed.proj.status || 'BOQ Intake',
+      created_by: parsed.user.id,
+      created_at: nowIso(),
+    });
+  }
+  const normalized = parsed.user.email.trim().toLowerCase();
+  const existingUser = state.users.find((u) => u.email.toLowerCase() === normalized);
+  if (!existingUser) {
+    state.users.push({ ...parsed.user, email: normalized, org_id: parsed.org.id });
+  } else {
+    existingUser.role = parsed.user.role;
+    existingUser.name = parsed.user.name;
+    existingUser.org_id = parsed.org.id;
+  }
+  if (!state.passwords) state.passwords = {};
+  if (parsed.pw) {
+    state.passwords[normalized] = parsed.pw;
+  }
+  saveState(state);
+  return { email: normalized, orgName: parsed.org.name, role: parsed.user.role };
 }
 
 export function localForgotPassword(email: string): { sent: boolean; mode: string; reset_token: string; preview_code: string } {

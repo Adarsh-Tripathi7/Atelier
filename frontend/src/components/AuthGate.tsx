@@ -26,6 +26,8 @@ import {
 interface AuthGateProps {
   initialView?: 'signin' | 'signup';
   initialPlanId?: string;
+  initialEmail?: string;
+  initialNotice?: string | null;
   onNavigatePublic?: (target: PublicPage | 'signin' | 'signup') => void;
   onAuthenticated: (session: AuthSession, bootstrap: BootstrapPayload) => void;
 }
@@ -69,6 +71,8 @@ function GoogleMark() {
 export function AuthGate({
   initialView = 'signin',
   initialPlanId,
+  initialEmail,
+  initialNotice,
   onNavigatePublic,
   onAuthenticated,
 }: AuthGateProps) {
@@ -79,7 +83,7 @@ export function AuthGate({
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 
   const [view, setView] = useState<AuthView>(initialView);
-  const [email, setEmail] = useState('');
+  const [email, setEmail] = useState(initialEmail || '');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
 
@@ -122,7 +126,15 @@ export function AuthGate({
 
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(initialNotice || null);
+
+  useEffect(() => {
+    if (initialEmail) setEmail(initialEmail);
+  }, [initialEmail]);
+
+  useEffect(() => {
+    if (initialNotice) setNotice(initialNotice);
+  }, [initialNotice]);
 
   // Load real Google Identity Services if VITE_GOOGLE_CLIENT_ID is provided
   useEffect(() => {

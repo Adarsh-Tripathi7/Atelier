@@ -19,8 +19,10 @@ import {
   X,
 } from 'lucide-react';
 import type { BoqRoute, Project, ProjectBundle, User, UserRole, WorkspaceTab } from '../types';
+import { createMemberInviteUrl } from '../api';
 
 interface AdminWorkspaceProps {
+  orgId?: string;
   orgName?: string;
   users: User[];
   projects: Project[];
@@ -65,6 +67,7 @@ function generateMemberPassword(): string {
 }
 
 export function AdminWorkspace({
+  orgId,
   orgName,
   users,
   projects,
@@ -225,11 +228,10 @@ export function AdminWorkspace({
             <motion.div
               initial={{ opacity: 0, y: -6 }}
               animate={{ opacity: 1, y: 0 }}
-              className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-medium ${
-                toast.type === 'err'
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-medium ${toast.type === 'err'
                   ? 'border border-[#c13515]/30 bg-[#fef2f2] text-[#c13515]'
                   : 'bg-[#141413] text-[#ffffff]'
-              }`}
+                }`}
             >
               <Check className={`h-3.5 w-3.5 ${toast.type === 'err' ? 'text-[#c13515]' : 'text-[#34d399]'}`} />
               {toast.msg}
@@ -279,11 +281,10 @@ export function AdminWorkspace({
                 key={p.id}
                 type="button"
                 onClick={() => void onSelectProject(p.id)}
-                className={`pressable rounded-2xl border p-5 text-left transition-all ${
-                  isActive
+                className={`pressable rounded-2xl border p-5 text-left transition-all ${isActive
                     ? 'border-[#141413] bg-white surface-float'
                     : 'border-[#e5e5e5] bg-[#f7f7f7] hover:border-[#c2c0b6] hover:bg-white'
-                }`}
+                  }`}
               >
                 <div className="flex items-start justify-between gap-2">
                   <span className="rounded-full bg-[#f0f0f0] px-2.5 py-0.5 text-[11px] font-medium text-[#30302e]">
@@ -390,11 +391,10 @@ export function AdminWorkspace({
                 key={r}
                 type="button"
                 onClick={() => setRoleFilter(r)}
-                className={`pressable rounded-full border px-3 py-1 text-[12px] font-medium ${
-                  roleFilter === r
+                className={`pressable rounded-full border px-3 py-1 text-[12px] font-medium ${roleFilter === r
                     ? 'border-[#141413] bg-[#141413] text-[#ffffff]'
                     : 'border-[#e5e5e5] bg-[#f7f7f7] text-[#5e5d59] hover:bg-[#f0f0f0]'
-                }`}
+                  }`}
               >
                 {r === 'ALL' ? 'All' : r}
               </button>
@@ -411,21 +411,28 @@ export function AdminWorkspace({
               <div className="mt-0.5 font-mono text-[12px] text-[#141413]">
                 Email: {createdCreds.email} · Password: {createdCreds.password}
               </div>
+              <div className="mt-0.5 text-[11.5px] text-[#5e5d59]">
+                Click Copy Login to include their one-click Invite Link so they can log in from any browser.
+              </div>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => {
-                  const loginUrl = `${window.location.origin}${window.location.pathname}`;
-                  void navigator.clipboard?.writeText(
-                    `Atelier RFQ Login (${createdCreds.role})\nURL: ${loginUrl}\nEmail: ${createdCreds.email}\nPassword: ${createdCreds.password}`,
+                onClick={async () => {
+                  const loginUrl = await createMemberInviteUrl(
+                    createdCreds.email,
+                    createdCreds.password,
+                    orgId,
                   );
-                  showToast('Login credentials copied to clipboard.');
+                  await navigator.clipboard?.writeText(
+                    `Atelier RFQ Login (${createdCreds.role})\nInvite Link: ${loginUrl}\nEmail: ${createdCreds.email}\nPassword: ${createdCreds.password}`,
+                  );
+                  showToast('Login link & credentials copied to clipboard.');
                 }}
                 className="pressable inline-flex items-center gap-1.5 rounded-full bg-[#1b6b46] px-3.5 py-1.5 text-[12px] font-medium text-white"
               >
                 <Copy className="h-3.5 w-3.5" />
-                Copy Login
+                Copy Login Link
               </button>
               <button
                 type="button"
@@ -442,9 +449,8 @@ export function AdminWorkspace({
           {filteredUsers.map((u, idx) => (
             <div
               key={u.id}
-              className={`flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 ${
-                idx !== 0 ? 'border-t border-[#e5e5e5]' : ''
-              }`}
+              className={`flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 ${idx !== 0 ? 'border-t border-[#e5e5e5]' : ''
+                }`}
             >
               <div className="flex items-center gap-3.5">
                 <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f0f0f0] text-[12px] font-semibold text-[#141413]">
@@ -472,11 +478,10 @@ export function AdminWorkspace({
                   </button>
                 )}
                 <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                    u.role === 'Vendor'
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${u.role === 'Vendor'
                       ? 'bg-[#f0f6fc] text-[#0066cc]'
                       : 'bg-[#f7f7f7] text-[#30302e]'
-                  }`}
+                    }`}
                 >
                   {u.role}
                 </span>

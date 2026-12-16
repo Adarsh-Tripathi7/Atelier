@@ -16,6 +16,7 @@ import {
   X,
 } from 'lucide-react';
 import {
+  acceptMemberInvite,
   createProject,
   createUser,
   fetchBootstrap,
@@ -124,6 +125,7 @@ export function App() {
   const portalSlug = urlParams.get('portal');
   const portalToken = urlParams.get('token') || '';
   const vendorToken = urlParams.get('vendor_token');
+  const memberInviteToken = urlParams.get('member_invite');
 
   // Isolated mode states (Client Portal link or Vendor Magic Link)
   const [isolatedClient, setIsolatedClient] = useState<IsolatedClientPayload | null>(null);
@@ -150,6 +152,8 @@ export function App() {
   const [error, setError] = useState<string | null>(null);
   const [engineMode, setEngineMode] = useState<'fastapi' | 'browser'>('browser');
   const [previewPortal, setPreviewPortal] = useState<ClientPortal | null>(null);
+  const [inviteEmail, setInviteEmail] = useState<string>('');
+  const [inviteNotice, setInviteNotice] = useState<string | null>(null);
 
   // Super-Admin "+ New Studio" modal
   const [showSignup, setShowSignup] = useState(false);
@@ -161,8 +165,24 @@ export function App() {
   const [signupMode, setSignupMode] = useState<PortalMode>('multi_client');
   const [signingUp, setSigningUp] = useState(false);
 
-  // 1. Handle Isolated Client Portal or Vendor Magic Link on mount
+  // 1. Handle Team Member Invite Link (?member_invite=...), Isolated Client Portal, or Vendor Magic Link on mount
   useEffect(() => {
+    if (memberInviteToken) {
+      try {
+        const res = acceptMemberInvite(memberInviteToken);
+        setInviteEmail(res.email);
+        setInviteNotice(
+          `Team invite activated for ${res.orgName} (${res.role}). Sign in with the password shared by your studio admin.`,
+        );
+        sessionStorage.removeItem(SESSION_KEY);
+        setSession(null);
+        window.history.replaceState({}, '', `${window.location.pathname}#/signin`);
+        setHashState({ publicRoute: 'signin' });
+      } catch (err) {
+        setInviteNotice((err as Error).message);
+      }
+      return;
+    }
     if (portalSlug) {
       setIsolatedLoading(true);
       fetchIsolatedClientPortal(portalSlug, portalToken)
@@ -557,6 +577,8 @@ export function App() {
         <AuthGate
           initialView={hashState.publicRoute}
           initialPlanId={hashState.planId}
+          initialEmail={inviteEmail}
+          initialNotice={inviteNotice}
           onNavigatePublic={(t) => navigatePublic(t)}
           onAuthenticated={handleAuthenticated}
         />
@@ -855,6 +877,7 @@ export function App() {
               )}
               {activeTab === 'admin' && (
                 <AdminWorkspace
+                  orgId={activeOrg?.id}
                   orgName={activeOrg?.name}
                   users={users}
                   projects={projects}
