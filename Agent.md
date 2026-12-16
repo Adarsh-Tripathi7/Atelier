@@ -137,9 +137,10 @@ When building the website, the UI and data model should center around these core
 ## 6. SaaS Multi-Tenancy, Portals & Auth Design
 - **Authentication (`AuthGate.tsx`):**
   - Standard entry (`/`): Sign In with email/password, Create Account (Studio / Single-Client org provisioning + password strength meter), Google Sign-In (`VITE_GOOGLE_CLIENT_ID` live OAuth or preview modal), Forgot/Reset Password (6-digit code), and isolated sandbox preview buttons (Multi-Client Agency vs. Single-Client Workspace).
-  - **Strict Tenant & Role Isolation (`App.tsx`):**
-    - Regular logins see ONLY their own organization (`mode: 'tenant'`), scoped navigation by role (`Admin`, `Design & Techno-Commercial`, `Purchase`, `Client`), and never see the internal `Vendor Simulator` tab or other subscriber studios.
-    - Super-admin org-switcher view is hidden behind `?founder=1`.
+- **Strict Tenant & Role Isolation & Payment Gating (`App.tsx`, `PaywallGate.tsx`, `FounderAccessView.tsx`):**
+    - Regular logins see ONLY their own organization (`mode: 'tenant'`), scoped navigation by role (`Admin`, `Design & Techno-Commercial`, `Purchase`, `Client`), and never see internal Founder controls or other subscriber studios.
+    - New workspace signups default to `subscription_status: 'pending_payment'` (`access_granted: 0`). Backend endpoints (`_require_active_access` -> HTTP `402`) and `localEngine.ts` (`requireActiveAccess`) block workspace mutations until paid/verified, while `PaywallGate.tsx` handles Card/Razorpay/Stripe checkout (`STRIPE_SECRET_KEY`, `RAZORPAY_KEY_ID` live adapters or instant checkout mode) and UPI/NEFT UTR reference submission (`ATELIER_UPI_ID`).
+    - Founder / Super-Admin Console is accessible at `?founder=1` (`FounderAccessView.tsx` under **Client Access & Revenue**): tracks MRR/active/pending/suspended studios, approves UTR/bank transfers, grants or suspends workspace access (`POST /api/founder/orgs/{org_id}/access`), and provisions paying client studios (`POST /api/founder/provision-client`).
   - **Isolated Client Portal (`?portal=<slug>&token=<token>`):** Dedicated client-facing page showing project summary, quote comparison (respecting `show_vendor_names` anonymization and `show_unit_rates` toggles), and client commercial sign-off approval without exposing agency navigation.
   - **Isolated Vendor Magic Link (`?vendor_token=<token>`):** Dedicated vendor quote portal locked strictly to one RFQ code and that vendor's own revision history (competitor bids never exposed).
 - **Seeded Demo Accounts (password: `atelier2026`):**
