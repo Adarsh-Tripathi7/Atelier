@@ -442,11 +442,42 @@ export function AuthGate({
                       Focused procurement portal for one turnkey interior project
                     </div>
                   </div>
-                  <ArrowRight className="h-3.5 w-3.5 text-[#87867f]" />
-                </button>
+                    <ArrowRight className="h-3.5 w-3.5 text-[#87867f]" />
+                  </button>
+                </div>
+
+                <div className="mt-4 border-t border-[#e5e5e5] pt-3">
+                  <div className="flex items-center justify-between text-[11px] text-[#5e5d59]">
+                    <span>Switch Meridian role directly</span>
+                    <span className="font-mono-index">pw: atelier2026</span>
+                  </div>
+                  <div className="mt-2 flex flex-wrap gap-1.5">
+                    {(
+                      [
+                        ['Admin', 'meera@ateliermeridian.in'],
+                        ['Design', 'aarav@ateliermeridian.in'],
+                        ['Purchase', 'vikram@ateliermeridian.in'],
+                        ['Client', 'rohan@meridianhospitality.in'],
+                      ] as const
+                    ).map(([roleLabel, roleEmail]) => (
+                      <button
+                        key={roleEmail}
+                        type="button"
+                        disabled={busy}
+                        onClick={() => {
+                          setEmail(roleEmail);
+                          setPassword('atelier2026');
+                          void handleQuickDemo(roleEmail, 'tenant');
+                        }}
+                        className="pressable rounded-full border border-[#e5e5e5] bg-white px-3 py-1 text-[11.5px] font-medium text-[#141413] hover:border-[#141413]"
+                      >
+                        {roleLabel}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               </div>
             </div>
-          </div>
 
           {/* Right Auth Form Card */}
           <div className="rounded-2xl border border-[#e5e5e5] bg-white p-6 md:p-8 surface-float lg:col-span-6">

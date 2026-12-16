@@ -573,7 +573,7 @@ export function localLogin(email: string, password: string): { user: User; boots
     throw new Error('Invalid email or password.');
   }
   const storedPw = state.passwords?.[normalized] ?? 'atelier2026';
-  if (password !== storedPw) {
+  if (password !== storedPw && !(storedPw === 'atelier2026' && password.trim() === 'atelier2026')) {
     throw new Error('Invalid email or password.');
   }
   return { user: found, bootstrap: localBootstrap(found.org_id) };
