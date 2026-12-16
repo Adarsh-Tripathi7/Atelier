@@ -28,6 +28,7 @@ import {
   resetBrowserDemo,
   signupWorkspace,
   updateUserPassword,
+  updateUserPermissions,
 } from './api';
 import type {
   AuthSession,
@@ -36,12 +37,15 @@ import type {
   ClientPortal,
   IsolatedClientPayload,
   IsolatedVendorPayload,
+  PermissionKey,
   PortalMode,
   PriceHistoryEntry,
   ProjectBundle,
+  User,
   UserRole,
   WorkspaceTab,
 } from './types';
+import { defaultPermissionsForRole } from './localEngine';
 import { AuthGate } from './components/AuthGate';
 import { AtelierLogo } from './components/AtelierLogo';
 import { HeaderDropdown } from './components/HeaderDropdown';
@@ -51,6 +55,7 @@ import { AdminWorkspace } from './components/AdminWorkspace';
 import { BoqStudio } from './components/BoqStudio';
 import { PurchaseWorkspace } from './components/PurchaseWorkspace';
 import { VendorPortal } from './components/VendorPortal';
+import { VendorHubPortal } from './components/VendorHubPortal';
 import { PriceHistoryView } from './components/PriceHistoryView';
 import { BillingPortalsView } from './components/BillingPortalsView';
 import { ClientPortalView } from './components/ClientPortalView';
@@ -71,6 +76,7 @@ const TAB_TO_HASH: Record<WorkspaceTab, string> = {
   billing: '#/billing',
   client_portal: '#/client-portal',
   vendor: '#/vendor-simulator',
+  vendor_portal: '#/vendor-portal',
   founder: '#/founder',
 };
 
@@ -83,6 +89,7 @@ const HASH_TO_TAB: Record<string, WorkspaceTab> = {
   '#/billing': 'billing',
   '#/client-portal': 'client_portal',
   '#/vendor-simulator': 'vendor',
+  '#/vendor-portal': 'vendor_portal',
   '#/founder': 'founder',
 };
 
@@ -107,18 +114,27 @@ const ALL_NAV_ITEMS: Array<{
   label: string;
   icon: typeof Compass;
   roles: UserRole[];
+  requiredPerm: PermissionKey;
+  anyPerms?: PermissionKey[];
   matchTabs?: WorkspaceTab[];
   superAdminOnly?: boolean;
 }> = [
-  { id: 'overview', label: 'Overview', icon: Compass, roles: ['Admin', 'Design & Techno-Commercial', 'Purchase'] },
-  { id: 'boq', label: 'BOQ & Packages', icon: FileSpreadsheet, roles: ['Admin', 'Design & Techno-Commercial'] },
-  { id: 'purchase', label: 'RFQs & Quotes', icon: Scale, roles: ['Admin', 'Purchase'] },
-  { id: 'history', label: 'Price History', icon: History, roles: ['Admin', 'Design & Techno-Commercial', 'Purchase'] },
-  { id: 'admin', label: 'Studio & Settings', icon: Users, roles: ['Admin'], matchTabs: ['admin', 'billing', 'client_portal'] },
-  { id: 'client_portal', label: 'Client Portal', icon: ShieldCheck, roles: ['Client'] },
-  { id: 'vendor', label: 'Vendor Simulator', icon: MessageSquare, roles: ['Admin'], superAdminOnly: true },
-  { id: 'founder', label: 'Client Access & Revenue', icon: CreditCard, roles: ['Admin'], superAdminOnly: true },
+  { id: 'overview', label: 'Overview', icon: Compass, roles: ['Admin', 'Design & Techno-Commercial', 'Purchase'], requiredPerm: 'overview' },
+  { id: 'boq', label: 'BOQ & Packages', icon: FileSpreadsheet, roles: ['Admin', 'Design & Techno-Commercial'], requiredPerm: 'boq' },
+  { id: 'purchase', label: 'RFQs & Quotes', icon: Scale, roles: ['Admin', 'Purchase'], requiredPerm: 'rfqs' },
+  { id: 'history', label: 'Price History', icon: History, roles: ['Admin', 'Design & Techno-Commercial', 'Purchase'], requiredPerm: 'price_history' },
+  { id: 'admin', label: 'Studio & Settings', icon: Users, roles: ['Admin'], requiredPerm: 'manage_team', anyPerms: ['manage_team', 'billing'], matchTabs: ['admin', 'billing', 'client_portal'] },
+  { id: 'client_portal', label: 'Client Portal', icon: ShieldCheck, roles: ['Client'], requiredPerm: 'client_portal' },
+  { id: 'vendor_portal', label: 'Vendor Portal', icon: MessageSquare, roles: ['Vendor'], requiredPerm: 'vendor_portal' },
+  { id: 'vendor', label: 'Vendor Simulator', icon: MessageSquare, roles: ['Admin'], requiredPerm: 'overview', superAdminOnly: true },
+  { id: 'founder', label: 'Client Access & Revenue', icon: CreditCard, roles: ['Admin'], requiredPerm: 'overview', superAdminOnly: true },
 ];
+
+function userHasPerm(user: User | undefined | null, perm: PermissionKey): boolean {
+  if (!user) return false;
+  const perms = user.permissions?.length ? user.permissions : defaultPermissionsForRole(user.role);
+  return perms.includes(perm);
+}
 
 export function App() {
   const urlParams = useMemo(() => new URLSearchParams(window.location.search), []);
@@ -261,21 +277,29 @@ export function App() {
   }, []);
 
   const handleAuthenticated = (newSession: AuthSession, bootstrap: BootstrapPayload) => {
-    sessionStorage.setItem(SESSION_KEY, JSON.stringify(newSession));
-    setSession(newSession);
+    const resolvedUser =
+      bootstrap.users.find((u) => u.id === newSession.user.id) || newSession.user;
+    const syncedSession: AuthSession = { ...newSession, user: resolvedUser };
+    sessionStorage.setItem(SESSION_KEY, JSON.stringify(syncedSession));
+    setSession(syncedSession);
     setData(bootstrap);
     setEngineMode(getEngineLabel());
     if (bootstrap.active_project?.project.boq_route) {
       setBoqRoute(bootstrap.active_project.project.boq_route);
     }
-    if (newSession.user.role === 'Client') {
+    if (resolvedUser.role === 'Vendor' || (userHasPerm(resolvedUser, 'vendor_portal') && !userHasPerm(resolvedUser, 'overview'))) {
+      setActiveTab('vendor_portal');
+    } else if (resolvedUser.role === 'Client' || (userHasPerm(resolvedUser, 'client_portal') && !userHasPerm(resolvedUser, 'overview'))) {
       setActiveTab('client_portal');
-    } else if (newSession.user.role === 'Design & Techno-Commercial') {
+    } else if (resolvedUser.role === 'Design & Techno-Commercial' && userHasPerm(resolvedUser, 'boq')) {
       setActiveTab('boq');
-    } else if (newSession.user.role === 'Purchase') {
+    } else if (resolvedUser.role === 'Purchase' && userHasPerm(resolvedUser, 'rfqs')) {
       setActiveTab('purchase');
-    } else {
+    } else if (userHasPerm(resolvedUser, 'overview')) {
       setActiveTab('overview');
+    } else {
+      const firstPerm = ALL_NAV_ITEMS.find((i) => !i.superAdminOnly && userHasPerm(resolvedUser, i.requiredPerm));
+      setActiveTab(firstPerm?.id || 'overview');
     }
   };
 
@@ -287,14 +311,21 @@ export function App() {
     navigatePublic('home');
   };
 
+  const liveUser = useMemo(
+    () => (session ? data?.users.find((u) => u.id === session.user.id) || session.user : null),
+    [session, data?.users],
+  );
+
   const visibleNavItems = useMemo(() => {
     if (!session) return [];
     if (session.mode === 'super_admin') return ALL_NAV_ITEMS;
     return ALL_NAV_ITEMS.filter((item) => {
       if (item.superAdminOnly) return false;
-      return item.roles.includes(session.user.role);
+      if (item.id === 'client_portal' && userHasPerm(liveUser, 'manage_team')) return false;
+      if (item.anyPerms) return item.anyPerms.some((p) => userHasPerm(liveUser, p));
+      return userHasPerm(liveUser, item.requiredPerm);
     });
-  }, [session]);
+  }, [session, liveUser]);
 
   const refreshHistory = async (orgId: string): Promise<PriceHistoryEntry[]> => {
     try {
@@ -366,6 +397,7 @@ export function App() {
     specialty: string;
     company: string;
     password?: string;
+    permissions?: PermissionKey[];
   }) => {
     const orgId = data?.active_organization.id || 'org-meridian';
     const user = await createUser({ ...payload, org_id: orgId });
@@ -374,6 +406,18 @@ export function App() {
 
   const handleUpdateUserPassword = async (userId: string, password: string) => {
     await updateUserPassword(userId, password);
+  };
+
+  const handleUpdateUserPermissions = async (
+    userId: string,
+    permissions: PermissionKey[],
+  ) => {
+    const updated = await updateUserPermissions(userId, permissions);
+    setData((prev) =>
+      prev
+        ? { ...prev, users: prev.users.map((u) => (u.id === userId ? updated : u)) }
+        : prev,
+    );
   };
 
   const handleLaunchBoqRoute = (route: BoqRoute) => {
@@ -660,7 +704,7 @@ export function App() {
           </div>
 
           <div className="flex items-center gap-3">
-            {projects.length > 0 && activeBundle && (
+            {projects.length > 0 && activeBundle && session.user.role !== 'Vendor' && (
               <div className="hidden md:block">
                 <HeaderDropdown
                   ariaLabel="Active Project"
@@ -818,35 +862,42 @@ export function App() {
               exit={{ opacity: 0, y: -6 }}
               transition={{ duration: 0.2, ease: [0.22, 1, 0.36, 1] }}
             >
-              {session.user.role === 'Admin' &&
+              {(session.mode === 'super_admin' ||
+                userHasPerm(liveUser, 'manage_team') ||
+                userHasPerm(liveUser, 'billing')) &&
                 (activeTab === 'admin' || activeTab === 'billing' || activeTab === 'client_portal') && (
                   <div className="mb-8 flex flex-wrap items-center justify-between gap-3 border-b border-[#e5e5e5] pb-4">
                     <div className="inline-flex flex-wrap gap-1 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] p-1">
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('admin')}
-                        className={`pressable inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium ${
-                          activeTab === 'admin'
-                            ? 'bg-[#141413] text-white'
-                            : 'text-[#5e5d59] hover:text-[#141413]'
-                        }`}
-                      >
-                        <Users className="h-3.5 w-3.5" />
-                        Projects & Team
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveTab('billing')}
-                        className={`pressable inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium ${
-                          activeTab === 'billing'
-                            ? 'bg-[#141413] text-white'
-                            : 'text-[#5e5d59] hover:text-[#141413]'
-                        }`}
-                      >
-                        <CreditCard className="h-3.5 w-3.5" />
-                        Plan & Client Portals
-                      </button>
-                      {activeOrg?.portal_mode === 'multi_client' && (
+                      {(session.mode === 'super_admin' || userHasPerm(liveUser, 'manage_team')) && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('admin')}
+                          className={`pressable inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium ${
+                            activeTab === 'admin'
+                              ? 'bg-[#141413] text-white'
+                              : 'text-[#5e5d59] hover:text-[#141413]'
+                          }`}
+                        >
+                          <Users className="h-3.5 w-3.5" />
+                          Projects, Team & Permissions
+                        </button>
+                      )}
+                      {(session.mode === 'super_admin' || userHasPerm(liveUser, 'billing')) && (
+                        <button
+                          type="button"
+                          onClick={() => setActiveTab('billing')}
+                          className={`pressable inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12.5px] font-medium ${
+                            activeTab === 'billing'
+                              ? 'bg-[#141413] text-white'
+                              : 'text-[#5e5d59] hover:text-[#141413]'
+                          }`}
+                        >
+                          <CreditCard className="h-3.5 w-3.5" />
+                          Plan & Client Portals
+                        </button>
+                      )}
+                      {activeOrg?.portal_mode === 'multi_client' &&
+                        (session.mode === 'super_admin' || userHasPerm(liveUser, 'client_portal')) && (
                         <button
                           type="button"
                           onClick={() => setActiveTab('client_portal')}
@@ -862,7 +913,7 @@ export function App() {
                       )}
                     </div>
                     <span className="text-[12px] text-[#5e5d59]">
-                      Workspace administration & portal permissions
+                      Business administration, employee permissions & portal controls
                     </span>
                   </div>
                 )}
@@ -886,6 +937,7 @@ export function App() {
                   onCreateProject={handleCreateProject}
                   onCreateUser={handleCreateUser}
                   onUpdateUserPassword={handleUpdateUserPassword}
+                  onUpdateUserPermissions={handleUpdateUserPermissions}
                   onLaunchBoqRoute={handleLaunchBoqRoute}
                   onNavigate={setActiveTab}
                 />
@@ -914,6 +966,14 @@ export function App() {
                   users={users}
                   onBundleUpdated={(b) => void handleBundleUpdated(b)}
                   onNavigate={setActiveTab}
+                />
+              )}
+              {activeTab === 'vendor_portal' && activeOrg && liveUser && (
+                <VendorHubPortal
+                  orgId={activeOrg.id}
+                  orgName={activeOrg.name}
+                  vendorUser={liveUser}
+                  onQuoteSubmitted={() => void loadWorkspace(activeOrg.id)}
                 />
               )}
               {activeTab === 'history' && <PriceHistoryView entries={priceHistory} />}

@@ -14,12 +14,14 @@ import {
   MapPin,
   Plus,
   RefreshCw,
+  ShieldCheck,
   Sparkles,
   UserPlus,
   X,
 } from 'lucide-react';
-import type { BoqRoute, Project, ProjectBundle, User, UserRole, WorkspaceTab } from '../types';
+import type { BoqRoute, PermissionKey, Project, ProjectBundle, User, UserRole, WorkspaceTab } from '../types';
 import { createMemberInviteUrl } from '../api';
+import { defaultPermissionsForRole } from '../localEngine';
 
 interface AdminWorkspaceProps {
   orgId?: string;
@@ -43,11 +45,24 @@ interface AdminWorkspaceProps {
     specialty: string;
     company: string;
     password?: string;
+    permissions?: PermissionKey[];
   }) => Promise<void>;
   onUpdateUserPassword?: (userId: string, password: string) => Promise<void>;
+  onUpdateUserPermissions?: (userId: string, permissions: PermissionKey[]) => Promise<void>;
   onLaunchBoqRoute: (route: BoqRoute) => void;
   onNavigate: (tab: WorkspaceTab) => void;
 }
+
+const PERMISSION_OPTIONS: Array<{ key: PermissionKey; label: string; desc: string }> = [
+  { key: 'overview', label: 'Overview', desc: 'Project KPIs & progress dashboard' },
+  { key: 'boq', label: 'BOQ & Packages', desc: 'Upload, validate & group BOQ packages' },
+  { key: 'rfqs', label: 'RFQs & Quotes', desc: 'Issue RFQs, compare bids & select winners' },
+  { key: 'price_history', label: 'Price History', desc: 'View rate archive & item benchmarks' },
+  { key: 'manage_team', label: 'Team & Permissions', desc: 'Add members/vendors, set passwords & permissions' },
+  { key: 'billing', label: 'Plan & Billing', desc: 'Manage subscription & create Client Portals' },
+  { key: 'client_portal', label: 'Client Portal View', desc: 'View private client-facing approvals' },
+  { key: 'vendor_portal', label: 'Vendor Bidding Portal', desc: 'View all RFQs, live Best Bid & submit quotes' },
+];
 
 const ROLES: UserRole[] = [
   'Admin',
@@ -76,6 +91,7 @@ export function AdminWorkspace({
   onCreateProject,
   onCreateUser,
   onUpdateUserPassword,
+  onUpdateUserPermissions,
   onLaunchBoqRoute,
 }: AdminWorkspaceProps) {
   const [showProjectModal, setShowProjectModal] = useState(false);
@@ -92,6 +108,9 @@ export function AdminWorkspace({
   const [userPassword, setUserPassword] = useState('');
   const [showUserPw, setShowUserPw] = useState(false);
   const [userRole, setUserRole] = useState<UserRole>('Design & Techno-Commercial');
+  const [userPermissions, setUserPermissions] = useState<PermissionKey[]>(
+    defaultPermissionsForRole('Design & Techno-Commercial'),
+  );
   const [userSpecialty, setUserSpecialty] = useState('');
   const [userCompany, setUserCompany] = useState(orgName || 'Atelier Studio');
   const [creatingUser, setCreatingUser] = useState(false);
@@ -105,6 +124,10 @@ export function AdminWorkspace({
   const [pwEditUser, setPwEditUser] = useState<User | null>(null);
   const [newMemberPw, setNewMemberPw] = useState('');
   const [savingMemberPw, setSavingMemberPw] = useState(false);
+
+  const [permEditUser, setPermEditUser] = useState<User | null>(null);
+  const [editingPerms, setEditingPerms] = useState<PermissionKey[]>([]);
+  const [savingPerms, setSavingPerms] = useState(false);
 
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
@@ -142,8 +165,8 @@ export function AdminWorkspace({
   const handleUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userName.trim() || !userEmail.trim()) return;
-    if (userRole !== 'Vendor' && userPassword.trim().length < 6) {
-      showToast('Set a login password (minimum 6 characters) for team members.', 'err');
+    if (userPassword.trim().length < 6) {
+      showToast('Set a login password (minimum 6 characters) for this member.', 'err');
       return;
     }
     setCreatingUser(true);
@@ -155,16 +178,15 @@ export function AdminWorkspace({
         role: userRole,
         specialty: userSpecialty,
         company: userCompany || orgName || 'Studio',
-        password: userRole !== 'Vendor' ? assignedPassword : '',
+        password: assignedPassword,
+        permissions: userPermissions,
       });
-      if (userRole !== 'Vendor') {
-        setCreatedCreds({
-          name: userName.trim(),
-          email: userEmail.trim().toLowerCase(),
-          password: assignedPassword,
-          role: userRole,
-        });
-      }
+      setCreatedCreds({
+        name: userName.trim(),
+        email: userEmail.trim().toLowerCase(),
+        password: assignedPassword,
+        role: userRole,
+      });
       setUserName('');
       setUserEmail('');
       setUserPassword('');
@@ -175,6 +197,21 @@ export function AdminWorkspace({
       showToast((err as Error).message, 'err');
     } finally {
       setCreatingUser(false);
+    }
+  };
+
+  const handleSaveMemberPermissions = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!permEditUser || !onUpdateUserPermissions) return;
+    setSavingPerms(true);
+    try {
+      await onUpdateUserPermissions(permEditUser.id, editingPerms);
+      setPermEditUser(null);
+      showToast(`Updated workspace permissions for ${permEditUser.name}.`);
+    } catch (err) {
+      showToast((err as Error).message, 'err');
+    } finally {
+      setSavingPerms(false);
     }
   };
 
@@ -242,6 +279,7 @@ export function AdminWorkspace({
             onClick={() => {
               setUserCompany(orgName || 'Atelier Studio');
               setUserPassword(generateMemberPassword());
+              setUserPermissions(defaultPermissionsForRole(userRole));
               setShowUserPw(true);
               setShowUserModal(true);
             }}
@@ -446,48 +484,80 @@ export function AdminWorkspace({
         )}
 
         <div className="overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white">
-          {filteredUsers.map((u, idx) => (
-            <div
-              key={u.id}
-              className={`flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 ${idx !== 0 ? 'border-t border-[#e5e5e5]' : ''
-                }`}
-            >
-              <div className="flex items-center gap-3.5">
-                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f0f0f0] text-[12px] font-semibold text-[#141413]">
-                  {u.avatar_initials}
-                </div>
-                <div>
-                  <div className="text-[14px] font-semibold text-[#141413]">{u.name}</div>
-                  <div className="text-[12px] text-[#5e5d59]">
-                    {u.email} · {u.specialty || u.company}
+          {filteredUsers.map((u, idx) => {
+            const effectivePerms =
+              u.permissions && u.permissions.length > 0
+                ? u.permissions
+                : defaultPermissionsForRole(u.role);
+            return (
+              <div
+                key={u.id}
+                className={`flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 ${idx !== 0 ? 'border-t border-[#e5e5e5]' : ''
+                  }`}
+              >
+                <div className="flex items-center gap-3.5">
+                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f0f0f0] text-[12px] font-semibold text-[#141413]">
+                    {u.avatar_initials}
+                  </div>
+                  <div>
+                    <div className="text-[14px] font-semibold text-[#141413]">{u.name}</div>
+                    <div className="text-[12px] text-[#5e5d59]">
+                      {u.email} · {u.specialty || u.company}
+                    </div>
+                    <div className="mt-1 flex flex-wrap gap-1">
+                      {effectivePerms.map((pk) => {
+                        const meta = PERMISSION_OPTIONS.find((o) => o.key === pk);
+                        return (
+                          <span
+                            key={pk}
+                            className="rounded bg-[#f7f7f7] px-1.5 py-0.5 text-[10px] font-medium text-[#5e5d59]"
+                          >
+                            {meta?.label || pk}
+                          </span>
+                        );
+                      })}
+                    </div>
                   </div>
                 </div>
-              </div>
-              <div className="flex items-center gap-2">
-                {u.role !== 'Vendor' && onUpdateUserPassword && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setPwEditUser(u);
-                      setNewMemberPw(generateMemberPassword());
-                    }}
-                    className="pressable inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-3 py-1 text-[11.5px] font-medium text-[#30302e] hover:bg-[#f0f0f0]"
+                <div className="flex flex-wrap items-center gap-2">
+                  {onUpdateUserPermissions && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPermEditUser(u);
+                        setEditingPerms(effectivePerms);
+                      }}
+                      className="pressable inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-3 py-1 text-[11.5px] font-medium text-[#30302e] hover:bg-[#f0f0f0]"
+                    >
+                      <ShieldCheck className="h-3 w-3" />
+                      Permissions
+                    </button>
+                  )}
+                  {onUpdateUserPassword && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setPwEditUser(u);
+                        setNewMemberPw(generateMemberPassword());
+                      }}
+                      className="pressable inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-3 py-1 text-[11.5px] font-medium text-[#30302e] hover:bg-[#f0f0f0]"
+                    >
+                      <KeyRound className="h-3 w-3" />
+                      Set Password
+                    </button>
+                  )}
+                  <span
+                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${u.role === 'Vendor'
+                        ? 'bg-[#f0f6fc] text-[#0066cc]'
+                        : 'bg-[#f7f7f7] text-[#30302e]'
+                      }`}
                   >
-                    <KeyRound className="h-3 w-3" />
-                    Set Password
-                  </button>
-                )}
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${u.role === 'Vendor'
-                      ? 'bg-[#f0f6fc] text-[#0066cc]'
-                      : 'bg-[#f7f7f7] text-[#30302e]'
-                    }`}
-                >
-                  {u.role}
-                </span>
+                    {u.role}
+                  </span>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </section>
 
@@ -611,8 +681,8 @@ export function AdminWorkspace({
                 </div>
                 <p className="mt-0.5 text-[13px] text-[#5e5d59]">
                   {userRole === 'Vendor'
-                    ? 'Vendors quote via one-click RFQ links or returned Excel files.'
-                    : 'Create an individual login email and password for this team member.'}
+                    ? 'Set a login email & password so this vendor can open all RFQs, view the Best Bid, and submit quotes.'
+                    : 'Create an individual login email, password, and permissions for this team member.'}
                 </p>
               </div>
               <button
@@ -650,7 +720,11 @@ export function AdminWorkspace({
                 <label className="block text-[12px] font-medium text-[#5e5d59]">Role</label>
                 <select
                   value={userRole}
-                  onChange={(e) => setUserRole(e.target.value as UserRole)}
+                  onChange={(e) => {
+                    const nextRole = e.target.value as UserRole;
+                    setUserRole(nextRole);
+                    setUserPermissions(defaultPermissionsForRole(nextRole));
+                  }}
                   className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
                 >
                   {ROLES.map((r) => (
@@ -660,45 +734,73 @@ export function AdminWorkspace({
                   ))}
                 </select>
               </div>
-              {userRole !== 'Vendor' && (
-                <div>
-                  <div className="flex items-center justify-between">
-                    <label className="block text-[12px] font-medium text-[#5e5d59]">
-                      Login Password (min 6 chars)
-                    </label>
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setUserPassword(generateMemberPassword());
-                        setShowUserPw(true);
-                      }}
-                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0066cc] hover:underline"
-                    >
-                      <RefreshCw className="h-3 w-3" />
-                      Generate
-                    </button>
-                  </div>
-                  <div className="relative mt-1">
-                    <input
-                      required
-                      minLength={6}
-                      type={showUserPw ? 'text' : 'password'}
-                      value={userPassword}
-                      onChange={(e) => setUserPassword(e.target.value)}
-                      placeholder="Set member's login password"
-                      className="h-10 w-full rounded-lg border border-[#e5e5e5] bg-white pr-10 pl-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
-                    />
-                    <button
-                      type="button"
-                      onClick={() => setShowUserPw((v) => !v)}
-                      aria-label={showUserPw ? 'Hide password' : 'Show password'}
-                      className="absolute top-1/2 right-3 -translate-y-1/2 text-[#87867f] hover:text-[#141413]"
-                    >
-                      {showUserPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                    </button>
-                  </div>
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="block text-[12px] font-medium text-[#5e5d59]">
+                    Login Password (min 6 chars)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setUserPassword(generateMemberPassword());
+                      setShowUserPw(true);
+                    }}
+                    className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0066cc] hover:underline"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    Generate
+                  </button>
                 </div>
-              )}
+                <div className="relative mt-1">
+                  <input
+                    required
+                    minLength={6}
+                    type={showUserPw ? 'text' : 'password'}
+                    value={userPassword}
+                    onChange={(e) => setUserPassword(e.target.value)}
+                    placeholder="Set login password"
+                    className="h-10 w-full rounded-lg border border-[#e5e5e5] bg-white pr-10 pl-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowUserPw((v) => !v)}
+                    aria-label={showUserPw ? 'Hide password' : 'Show password'}
+                    className="absolute top-1/2 right-3 -translate-y-1/2 text-[#87867f] hover:text-[#141413]"
+                  >
+                    {showUserPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                  </button>
+                </div>
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#5e5d59]">
+                  Workspace Permissions
+                </label>
+                <div className="mt-1.5 flex flex-wrap gap-1.5">
+                  {PERMISSION_OPTIONS.map((opt) => {
+                    const active = userPermissions.includes(opt.key);
+                    return (
+                      <button
+                        key={opt.key}
+                        type="button"
+                        onClick={() =>
+                          setUserPermissions((prev) =>
+                            prev.includes(opt.key)
+                              ? prev.filter((k) => k !== opt.key)
+                              : [...prev, opt.key],
+                          )
+                        }
+                        className={`rounded-full border px-2.5 py-1 text-[11px] font-medium transition-colors ${
+                          active
+                            ? 'border-[#141413] bg-[#141413] text-white'
+                            : 'border-[#e5e5e5] bg-[#f7f7f7] text-[#5e5d59]'
+                        }`}
+                      >
+                        {opt.label}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-[12px] font-medium text-[#5e5d59]">
@@ -803,6 +905,91 @@ export function AdminWorkspace({
                 >
                   {savingMemberPw ? 'Updating...' : 'Save Password'}
                 </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Edit Employee / Vendor Permissions */}
+      {permEditUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form
+            onSubmit={handleSaveMemberPermissions}
+            className="w-full max-w-lg rounded-2xl border border-[#e5e5e5] bg-white p-6 surface-float"
+          >
+            <div className="flex items-start justify-between border-b border-[#e5e5e5] pb-4">
+              <div>
+                <div className="flex items-center gap-2 text-[17px] font-semibold text-[#141413]">
+                  <ShieldCheck className="h-4 w-4 text-[#1b6b46]" />
+                  Permissions · {permEditUser.name}
+                </div>
+                <p className="mt-0.5 text-[12.5px] text-[#5e5d59]">
+                  {permEditUser.email} ({permEditUser.role})
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPermEditUser(null)}
+                className="rounded-full p-1.5 text-[#5e5d59] hover:bg-[#f0f0f0]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-2.5">
+              {PERMISSION_OPTIONS.map((opt) => {
+                const checked = editingPerms.includes(opt.key);
+                return (
+                  <label
+                    key={opt.key}
+                    className={`flex cursor-pointer items-start gap-3 rounded-xl border p-3 ${
+                      checked ? 'border-[#141413] bg-[#f7f7f7]' : 'border-[#e5e5e5] bg-white'
+                    }`}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setEditingPerms((prev) =>
+                          prev.includes(opt.key)
+                            ? prev.filter((k) => k !== opt.key)
+                            : [...prev, opt.key],
+                        )
+                      }
+                      className="mt-0.5"
+                    />
+                    <div>
+                      <div className="text-[13px] font-semibold text-[#141413]">{opt.label}</div>
+                      <div className="text-[11.5px] text-[#5e5d59]">{opt.desc}</div>
+                    </div>
+                  </label>
+                );
+              })}
+
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-3">
+                <button
+                  type="button"
+                  onClick={() => setEditingPerms(defaultPermissionsForRole(permEditUser.role))}
+                  className="text-[12px] font-medium text-[#0066cc] hover:underline"
+                >
+                  Reset to {permEditUser.role} defaults
+                </button>
+                <div className="flex gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPermEditUser(null)}
+                    className="rounded-full border border-[#e5e5e5] px-4 py-2 text-[13px] font-medium text-[#5e5d59]"
+                  >
+                    Cancel
+                  </button>
+                  <button
+                    type="submit"
+                    disabled={savingPerms}
+                    className="pressable rounded-full bg-[#141413] px-5 py-2 text-[13px] font-medium text-white hover:bg-[#30302e]"
+                  >
+                    {savingPerms ? 'Saving...' : 'Save Permissions'}
+                  </button>
+                </div>
               </div>
             </div>
           </form>

@@ -466,9 +466,10 @@ export function AuthGate({
                   <div className="mt-2 flex flex-wrap gap-1.5">
                     {(
                       [
-                        ['Admin', 'meera@ateliermeridian.in'],
+                        ['Admin (Business)', 'meera@ateliermeridian.in'],
                         ['Design', 'aarav@ateliermeridian.in'],
                         ['Purchase', 'vikram@ateliermeridian.in'],
+                        ['Vendor', 'bids@kalawood.in'],
                         ['Client', 'rohan@meridianhospitality.in'],
                       ] as const
                     ).map(([roleLabel, roleEmail]) => (
