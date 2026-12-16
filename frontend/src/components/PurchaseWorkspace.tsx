@@ -520,7 +520,9 @@ export function PurchaseWorkspace({
                   active ? 'bg-white/15 text-white' : 'bg-[#f7f7f7] text-[#5e5d59]'
                 }`}
               >
-                {r.quotes.filter((q) => q.is_latest === 1).length} quotes
+                {r.quotes.filter((q) => q.is_latest === 1).length === 1
+                  ? '1 quote'
+                  : `${r.quotes.filter((q) => q.is_latest === 1).length} quotes`}
               </span>
             </button>
           );
@@ -575,7 +577,10 @@ export function PurchaseWorkspace({
             <div className="flex flex-wrap gap-1.5 border-t border-[#e5e5e5] pt-3.5">
               {[
                 { id: 'dispatch' as const, label: `1. Send to Vendors (${activeRfq.vendor_ids.length})` },
-                { id: 'collect' as const, label: `2. Collect Quotes (${activeRfq.quotes.length} versions)` },
+                {
+                  id: 'collect' as const,
+                  label: `2. Collect Quotes (${activeRfq.quotes.length} ${activeRfq.quotes.length === 1 ? 'version' : 'versions'})`,
+                },
                 { id: 'compare' as const, label: `3. Compare & Award (${latestQuotes.length})` },
               ].map((step) => {
                 const active = rfqStage === step.id;
