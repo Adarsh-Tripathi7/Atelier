@@ -126,7 +126,8 @@ When building the website, the UI and data model should center around these core
   - `BOQ & Packages` (`BoqStudio.tsx`): Quick Paste, Excel Upload, Brief/AI Reader, plus inline validation table with unit & package `<datalist>` pickers.
   - `RFQs & Quotes` (`PurchaseWorkspace.tsx`): Focused 3-stage RFQ stepper (`1. Send to Vendors` · `2. Collect Quotes` · `3. Compare & Award`) + PO handoff JSON export.
   - `Price History` (`PriceHistoryView.tsx`): Searchable item-wise benchmark archive.
-  - `Studio & Settings` (`AdminWorkspace.tsx`, `BillingPortalsView.tsx`, `ClientPortalView.tsx`): Modal-driven `New Project` and `Add Member / Vendor` workflows (setting individual teammate login email & password + copy-credentials banner + `Set Password`), subscription & client portal links, and client view preview.
+  - `Studio & Settings` (`AdminWorkspace.tsx`, `BillingPortalsView.tsx`, `ClientPortalView.tsx`): Modal-driven `New Project` and `Add Member / Vendor` workflows (setting individual teammate & vendor login email, password, and granular permission flags + copy-credentials banner + `Set Password` + `Permissions` modal), subscription & client portal links, and client view preview.
+  - `Live Reverse-Auction Vendor Portal` (`VendorHubPortal.tsx` at `#/vendor-portal`): Logged-in vendors see every RFQ across all projects of the business, every competing bid ranked L1/L2/L3, and the current Best Bid overall and per BOQ line item, with 1-click beat-best helper and `.xlsx` quote upload/download.
 - **Visual System & Theme (`frontend/src/index.css` & `frontend/src/theme.tsx`):**
   - **Light mode:** `AntiqueWhite` (`#faebd7`) canvas, pure `#ffffff` elevated cards, `#f5e6d3` parchment accents, hairline borders, Rausch (`#ff385c`) CTA, Apple-inspired pill controls & tactile press interactions.
   - **Dark mode:** Deep obsidian (`#111112`) canvas, `#1c1c1e` cards, `#232326` secondary containers, warm gold `#fde68a` Moon / `#1d1d1f` Sun toggle (`ThemeToggle.tsx`), crisp `#f5f5f7` primary text, `#2997ff` links, and dark semantic status badges.
@@ -144,7 +145,7 @@ When building the website, the UI and data model should center around these core
   - **Isolated Client Portal (`?portal=<slug>&token=<token>`):** Dedicated client-facing page showing project summary, quote comparison (respecting `show_vendor_names` anonymization and `show_unit_rates` toggles), and client commercial sign-off approval without exposing agency navigation.
   - **Isolated Vendor Magic Link (`?vendor_token=<token>`):** Dedicated vendor quote portal locked strictly to one RFQ code and that vendor's own revision history (competitor bids never exposed).
 - **Seeded Demo Accounts (password: `atelier2026`):**
-  - Multi-Client Agency (`org-meridian` — *Atelier Meridian Studio*): `meera@ateliermeridian.in` (Admin), `aarav@ateliermeridian.in` (Design), `vikram@ateliermeridian.in` (Purchase), `rohan@meridianhospitality.in` (Client)
+  - Multi-Client Agency (`org-meridian` — *Atelier Meridian Studio*): `meera@ateliermeridian.in` (Admin / Business), `aarav@ateliermeridian.in` (Design), `vikram@ateliermeridian.in` (Purchase), `bids@kalawood.in` (Vendor), `rohan@meridianhospitality.in` (Client)
   - Single-Client Workspace (`org-kora` — *Kora Hospitality*): `ananya@korahospitality.in` (Admin)
 
 ---
