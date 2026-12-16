@@ -4,12 +4,16 @@ import type {
   BoqItem,
   BoqRoute,
   BootstrapPayload,
+  CheckoutSessionResult,
   ClientPortal,
   ErrorReportItem,
+  FounderOrgSummary,
+  FounderOverviewPayload,
   IsolatedClientPayload,
   IsolatedVendorPayload,
   Organization,
   Package,
+  PaymentRecord,
   PlanSpec,
   PortalMode,
   PriceHistoryEntry,
@@ -22,7 +26,7 @@ import type {
   User,
 } from './types';
 
-const STORAGE_KEY = 'atelier_rfq_gh_pages_v2';
+const STORAGE_KEY = 'atelier_rfq_gh_pages_v3';
 
 export const PLANS: PlanSpec[] = [
   {
@@ -113,6 +117,7 @@ interface LocalDbState {
   organizations: Organization[];
   client_portals: ClientPortal[];
   audit_logs: AuditLog[];
+  payments: PaymentRecord[];
   users: User[];
   passwords: Record<string, string>;
   reset_codes: Record<string, { code: string; expires_at: number }>;
@@ -127,6 +132,10 @@ interface LocalDbState {
 
 function nowIso(): string {
   return new Date().toISOString().replace(/\.\d{3}Z$/, 'Z');
+}
+
+function futureIso(days = 30): string {
+  return new Date(Date.now() + days * 86400_000).toISOString().replace(/\.\d{3}Z$/, 'Z');
 }
 
 function todayDate(): string {
@@ -161,6 +170,16 @@ function addAudit(state: LocalDbState, orgId: string, actor: string, action: str
   });
 }
 
+function requireActiveAccess(state: LocalDbState, orgId: string): void {
+  const org = state.organizations.find((o) => o.id === orgId);
+  if (!org) throw new Error('Organization not found.');
+  if (org.access_granted !== 1) {
+    throw new Error(
+      'Workspace access is locked pending subscription payment or verification. Complete checkout to continue.',
+    );
+  }
+}
+
 function seedState(): LocalDbState {
   const organizations: Organization[] = [
     {
@@ -172,6 +191,9 @@ function seedState(): LocalDbState {
       custom_domain: 'portal.ateliermeridian.in',
       plan_id: 'multi_studio',
       subscription_status: 'active',
+      access_granted: 1,
+      current_period_end: '2027-01-15T00:00:00Z',
+      last_payment_ref: 'pay_meridian_2026_init',
       ai_boq_used: 3,
       billing_provider: 'stripe_test',
       created_at: '2026-11-10T08:00:00Z',
@@ -184,7 +206,10 @@ function seedState(): LocalDbState {
       brand_color: '#0066cc',
       custom_domain: '',
       plan_id: 'single_starter',
-      subscription_status: 'trialing',
+      subscription_status: 'active',
+      access_granted: 1,
+      current_period_end: '2027-01-15T00:00:00Z',
+      last_payment_ref: 'rzp_kora_2026_init',
       ai_boq_used: 0,
       billing_provider: 'razorpay_test',
       created_at: '2026-12-01T09:00:00Z',
@@ -316,6 +341,39 @@ function seedState(): LocalDbState {
     { id: 'aud-1', org_id: 'org-meridian', actor_name: 'Meera Nair', action: 'org_created', details: 'Initialized Multi-Client Studio subscription and Client Portals.', created_at: '2026-11-10T09:00:00Z' },
   ];
 
+  const payments: PaymentRecord[] = [
+    {
+      id: 'pay-meridian-1',
+      org_id: 'org-meridian',
+      plan_id: 'multi_studio',
+      amount_inr: 8999,
+      amount_usd: 109,
+      currency: 'INR',
+      provider: 'stripe',
+      status: 'paid',
+      payment_reference: 'pay_meridian_2026_init',
+      checkout_url: '',
+      notes: 'Annual studio cycle — Multi-Client Studio',
+      paid_at: '2026-11-10T08:05:00Z',
+      created_at: '2026-11-10T08:00:00Z',
+    },
+    {
+      id: 'pay-kora-1',
+      org_id: 'org-kora',
+      plan_id: 'single_starter',
+      amount_inr: 2999,
+      amount_usd: 39,
+      currency: 'INR',
+      provider: 'razorpay',
+      status: 'paid',
+      payment_reference: 'rzp_kora_2026_init',
+      checkout_url: '',
+      notes: 'Single-Client Starter initial activation',
+      paid_at: '2026-12-01T09:02:00Z',
+      created_at: '2026-12-01T09:00:00Z',
+    },
+  ];
+
   const passwords: Record<string, string> = {};
   users.forEach((u) => {
     if (u.role !== 'Vendor') passwords[u.email.toLowerCase()] = 'atelier2026';
@@ -325,6 +383,7 @@ function seedState(): LocalDbState {
     organizations,
     client_portals,
     audit_logs,
+    payments,
     users,
     passwords,
     reset_codes: {},
@@ -341,7 +400,18 @@ function seedState(): LocalDbState {
 function loadState(): LocalDbState {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) return JSON.parse(raw) as LocalDbState;
+    if (raw) {
+      const parsed = JSON.parse(raw) as LocalDbState;
+      if (!Array.isArray(parsed.payments)) parsed.payments = [];
+      parsed.organizations.forEach((o) => {
+        if (o.access_granted === undefined) {
+          o.access_granted = o.subscription_status === 'active' || o.subscription_status === 'trialing' ? 1 : 0;
+        }
+        if (o.current_period_end === undefined) o.current_period_end = '2027-01-15T00:00:00Z';
+        if (o.last_payment_ref === undefined) o.last_payment_ref = '';
+      });
+      return parsed;
+    }
   } catch {
     // fallback
   }
@@ -406,6 +476,7 @@ export function localBootstrap(orgId?: string, projectId?: string): BootstrapPay
         project_name: state.projects.find((p) => p.id === cp.project_id)?.name || '',
       })),
     audit_logs: state.audit_logs.filter((a) => a.org_id === oid).slice(0, 20),
+    payments: state.payments.filter((p) => p.org_id === oid).slice().sort((a, b) => b.created_at.localeCompare(a.created_at)),
     users: state.users.filter((u) => u.org_id === oid),
     projects: orgProjects,
     active_project: activePid ? buildBundle(state, activePid) : null,
@@ -439,9 +510,12 @@ export function localSignup(payload: {
     brand_color: '#ff385c',
     custom_domain: '',
     plan_id: plan.id,
-    subscription_status: 'trialing',
+    subscription_status: 'pending_payment',
+    access_granted: 0,
+    current_period_end: '',
+    last_payment_ref: '',
     ai_boq_used: 0,
-    billing_provider: 'stripe_test',
+    billing_provider: 'razorpay',
     created_at: created,
   });
 
@@ -650,10 +724,205 @@ export function localUpdateSubscription(
   org.portal_mode = !plan.limits.multi_client_portal ? 'single_client' : payload.portal_mode;
   org.brand_color = payload.brand_color;
   org.custom_domain = payload.custom_domain;
-  org.subscription_status = 'active';
-  addAudit(state, orgId, 'Admin', 'subscription_updated', `Switched to ${plan.name} (${org.portal_mode}).`);
+  addAudit(state, orgId, 'Admin', 'subscription_updated', `Updated workspace settings for ${plan.name} (${org.portal_mode}).`);
   saveState(state);
   return localBootstrap(orgId);
+}
+
+export function localBillingCheckout(payload: {
+  org_id: string;
+  plan_id: string;
+  currency: 'INR' | 'USD';
+  provider: 'razorpay' | 'stripe' | 'upi_manual';
+  success_url?: string;
+}): CheckoutSessionResult {
+  const state = loadState();
+  const org = state.organizations.find((o) => o.id === payload.org_id);
+  if (!org) throw new Error('Organization not found.');
+  const plan = getPlanSpec(payload.plan_id);
+  const payId = uid('pay');
+  const created = nowIso();
+  const upiId = 'atelier.rfq@okaxis';
+  const amount = payload.currency === 'INR' ? plan.price_monthly_inr : plan.price_monthly_usd;
+  const upiUri =
+    payload.provider === 'upi_manual' || payload.provider === 'razorpay'
+      ? `upi://pay?pa=${encodeURIComponent(upiId)}&pn=${encodeURIComponent('Atelier Procurement SaaS')}&am=${amount}&cu=INR&tn=${encodeURIComponent(`Atelier ${plan.name} (${payId})`)}`
+      : '';
+  const payment: PaymentRecord = {
+    id: payId,
+    org_id: payload.org_id,
+    plan_id: plan.id,
+    amount_inr: plan.price_monthly_inr,
+    amount_usd: plan.price_monthly_usd,
+    currency: payload.currency,
+    provider: payload.provider,
+    status: 'pending',
+    payment_reference: `GW-${payId.toUpperCase()}`,
+    checkout_url: '',
+    notes: `Checkout initiated for ${plan.name}`,
+    paid_at: '',
+    created_at: created,
+  };
+  state.payments.unshift(payment);
+  saveState(state);
+  return {
+    payment,
+    checkout_url: '',
+    upi_id: upiId,
+    upi_uri: upiUri,
+    mode: 'gateway_test_or_upi',
+  };
+}
+
+export function localVerifyPayment(payload: {
+  payment_id: string;
+  transaction_ref?: string;
+  mode: 'instant_gateway' | 'utr_review';
+}): { payment: PaymentRecord; bootstrap: BootstrapPayload } {
+  const state = loadState();
+  const payment = state.payments.find((p) => p.id === payload.payment_id);
+  if (!payment) throw new Error('Payment record not found.');
+  const org = state.organizations.find((o) => o.id === payment.org_id);
+  if (!org) throw new Error('Organization not found.');
+  const plan = getPlanSpec(payment.plan_id);
+  const effectiveMode: PortalMode = !plan.limits.multi_client_portal ? 'single_client' : 'multi_client';
+  const ref = (payload.transaction_ref || '').trim() || payment.payment_reference || `TXN-${uid('').slice(1).toUpperCase()}`;
+
+  if (payload.mode === 'utr_review') {
+    if (!(payload.transaction_ref || '').trim()) {
+      throw new Error('Enter your UPI UTR or bank transaction reference number.');
+    }
+    payment.status = 'pending_approval';
+    payment.payment_reference = ref;
+    payment.notes = 'UPI/Bank reference submitted for verification';
+    addAudit(state, org.id, 'Billing', 'utr_submitted', `Submitted payment reference ${ref} for ${plan.name}.`);
+    saveState(state);
+    return { payment: { ...payment }, bootstrap: localBootstrap(org.id) };
+  }
+
+  const paidAt = nowIso();
+  payment.status = 'paid';
+  payment.payment_reference = ref;
+  payment.paid_at = paidAt;
+  payment.notes = `Payment verified (${payment.provider})`;
+  org.plan_id = plan.id;
+  org.portal_mode = effectiveMode;
+  org.subscription_status = 'active';
+  org.access_granted = 1;
+  org.current_period_end = futureIso(30);
+  org.last_payment_ref = ref;
+  org.billing_provider = payment.provider;
+  addAudit(state, org.id, 'Billing', 'payment_verified', `Activated ${plan.name} via ${payment.provider} (Ref: ${ref}).`);
+  saveState(state);
+  return { payment: { ...payment }, bootstrap: localBootstrap(org.id) };
+}
+
+export function localFounderOverview(): FounderOverviewPayload {
+  const state = loadState();
+  const orgs: FounderOrgSummary[] = state.organizations
+    .slice()
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map((o) => {
+      const admin = state.users.find((u) => u.org_id === o.id && u.role === 'Admin');
+      return {
+        ...o,
+        project_count: state.projects.filter((p) => p.org_id === o.id).length,
+        user_count: state.users.filter((u) => u.org_id === o.id && u.role !== 'Vendor').length,
+        admin_email: admin?.email || '',
+        admin_name: admin?.name || '',
+      };
+    });
+  const payments: PaymentRecord[] = state.payments
+    .slice()
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    .map((p) => ({
+      ...p,
+      org_name: state.organizations.find((o) => o.id === p.org_id)?.name || p.org_id,
+    }));
+  return { organizations: orgs, payments };
+}
+
+export function localFounderUpdateOrgAccess(
+  orgId: string,
+  payload: { grant: boolean; plan_id?: string; payment_reference?: string; note?: string },
+): FounderOverviewPayload {
+  const state = loadState();
+  const org = state.organizations.find((o) => o.id === orgId);
+  if (!org) throw new Error('Organization not found.');
+  const plan = getPlanSpec(payload.plan_id || org.plan_id);
+  const effectiveMode: PortalMode = !plan.limits.multi_client_portal ? 'single_client' : org.portal_mode;
+
+  if (payload.grant) {
+    const ref = (payload.payment_reference || '').trim() || `FOUNDER-${Math.random().toString(36).slice(2, 8).toUpperCase()}`;
+    const paidAt = nowIso();
+    const pendingPay = state.payments.find(
+      (p) => p.org_id === orgId && (p.status === 'pending' || p.status === 'pending_approval'),
+    );
+    if (pendingPay) {
+      pendingPay.status = 'paid';
+      pendingPay.payment_reference = ref;
+      pendingPay.paid_at = paidAt;
+      pendingPay.notes = (payload.note || '').trim() || 'Approved & activated by Founder';
+    } else {
+      state.payments.unshift({
+        id: uid('pay'),
+        org_id: orgId,
+        plan_id: plan.id,
+        amount_inr: plan.price_monthly_inr,
+        amount_usd: plan.price_monthly_usd,
+        currency: 'INR',
+        provider: 'upi_manual',
+        status: 'paid',
+        payment_reference: ref,
+        checkout_url: '',
+        notes: (payload.note || '').trim() || 'Manual access granted upon payment',
+        paid_at: paidAt,
+        created_at: paidAt,
+      });
+    }
+    org.plan_id = plan.id;
+    org.portal_mode = effectiveMode;
+    org.subscription_status = 'active';
+    org.access_granted = 1;
+    org.current_period_end = futureIso(30);
+    org.last_payment_ref = ref;
+    addAudit(state, orgId, 'Platform Owner', 'access_granted', `Granted paid access for ${plan.name} (Ref: ${ref}).`);
+  } else {
+    org.subscription_status = 'suspended';
+    org.access_granted = 0;
+    addAudit(state, orgId, 'Platform Owner', 'access_revoked', (payload.note || '').trim() || 'Workspace access suspended.');
+  }
+  saveState(state);
+  return localFounderOverview();
+}
+
+export function localFounderProvisionClient(payload: {
+  org_name: string;
+  admin_name: string;
+  email: string;
+  password: string;
+  plan_id: string;
+  portal_mode: PortalMode;
+  grant_immediately: boolean;
+  payment_reference?: string;
+}): FounderOverviewPayload {
+  const res = localSignup({
+    org_name: payload.org_name,
+    admin_name: payload.admin_name,
+    email: payload.email,
+    password: payload.password,
+    plan_id: payload.plan_id,
+    portal_mode: payload.portal_mode,
+  });
+  if (payload.grant_immediately) {
+    localFounderUpdateOrgAccess(res.bootstrap.active_organization.id, {
+      grant: true,
+      plan_id: payload.plan_id,
+      payment_reference: payload.payment_reference || `INV-${Math.random().toString(36).slice(2, 8).toUpperCase()}`,
+      note: 'Provisioned with active paid access by Founder',
+    });
+  }
+  return localFounderOverview();
 }
 
 export function localCreateClientPortal(
@@ -667,6 +936,7 @@ export function localCreateClientPortal(
   },
 ): BootstrapPayload {
   const state = loadState();
+  requireActiveAccess(state, orgId);
   const slugBase = payload.client_name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'client';
   state.client_portals.unshift({
     id: uid('cp'),
@@ -714,6 +984,7 @@ export function localCreateUser(payload: {
 }): User {
   const state = loadState();
   const oid = payload.org_id || state.organizations[0].id;
+  requireActiveAccess(state, oid);
   const org = state.organizations.find((o) => o.id === oid)!;
   const plan = getPlanSpec(org.plan_id);
   const seatCount = state.users.filter((u) => u.org_id === oid && u.role !== 'Vendor').length;
@@ -767,6 +1038,7 @@ export function localCreateProject(payload: {
 }): ProjectBundle {
   const state = loadState();
   const oid = payload.org_id || state.organizations[0].id;
+  requireActiveAccess(state, oid);
   const org = state.organizations.find((o) => o.id === oid)!;
   const plan = getPlanSpec(org.plan_id);
   const projCount = state.projects.filter((p) => p.org_id === oid).length;
@@ -870,6 +1142,7 @@ export function localCopyPastePackage(
   const state = loadState();
   const proj = state.projects.find((p) => p.id === projectId);
   if (!proj) throw new Error('Project not found.');
+  requireActiveAccess(state, proj.org_id || state.organizations[0].id);
   if (!payload.package_name.trim() || !payload.lines.length) {
     throw new Error('Package name and at least one line item are required.');
   }
@@ -916,6 +1189,11 @@ export function localCopyPastePackage(
 }
 
 export async function localUploadExcelBoq(projectId: string, file: File): Promise<ProjectBundle> {
+  const statePre = loadState();
+  const projPre = statePre.projects.find((p) => p.id === projectId);
+  if (!projPre) throw new Error('Project not found.');
+  requireActiveAccess(statePre, projPre.org_id || statePre.organizations[0].id);
+
   const buf = await file.arrayBuffer();
   const wb = XLSX.read(buf, { type: 'array' });
   const ws = wb.Sheets[wb.SheetNames[0]];
@@ -990,6 +1268,7 @@ export async function localUploadAiBoq(
   const statePre = loadState();
   const projPre = statePre.projects.find((p) => p.id === projectId)!;
   const oid = projPre.org_id || statePre.organizations[0].id;
+  requireActiveAccess(statePre, oid);
   const orgPre = statePre.organizations.find((o) => o.id === oid)!;
   const plan = getPlanSpec(orgPre.plan_id);
   if (orgPre.ai_boq_used >= plan.limits.max_ai_boq_per_month) {
@@ -1098,6 +1377,7 @@ export function localRevalidateBoq(
   const state = loadState();
   const proj = state.projects.find((p) => p.id === projectId)!;
   const oid = proj.org_id || state.organizations[0].id;
+  requireActiveAccess(state, oid);
   const revalidated = validateBoqDraft(oid, projectId, 'excel', rows);
   rows.forEach((orig, idx) => {
     const target = state.boq_items.find((b) => b.id === orig.id && b.project_id === projectId);
@@ -1124,6 +1404,7 @@ export function localCreatePackagesFromBoq(projectId: string): ProjectBundle {
   const state = loadState();
   const proj = state.projects.find((p) => p.id === projectId)!;
   const oid = proj.org_id || state.organizations[0].id;
+  requireActiveAccess(state, oid);
   const unassigned = state.boq_items.filter((b) => b.project_id === projectId && !b.package_id);
   if (!unassigned.length) throw new Error('No unpackaged BOQ items to group.');
   if (unassigned.some((i) => i.validation_status === 'error')) {
@@ -1173,6 +1454,7 @@ export function localCreateRfq(
   const state = loadState();
   const proj = state.projects.find((p) => p.id === projectId)!;
   const oid = proj.org_id || state.organizations[0].id;
+  requireActiveAccess(state, oid);
   let n = 104 + state.rfqs.length + 1;
   let rfqCode = `RFQ-2026-${n}`;
   while (state.rfqs.some((r) => r.rfq_code === rfqCode)) {
@@ -1314,6 +1596,7 @@ export function localSelectVendors(
   const state = loadState();
   const proj = state.projects.find((p) => p.id === projectId)!;
   const oid = proj.org_id || state.organizations[0].id;
+  requireActiveAccess(state, oid);
   state.selections = state.selections.filter((s) => s.rfq_id !== payload.rfq_id);
   const selectedAt = nowIso();
   for (const aw of payload.awards) {

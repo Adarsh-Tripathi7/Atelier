@@ -50,10 +50,56 @@ export interface Organization {
   brand_color: string;
   custom_domain: string;
   plan_id: string;
-  subscription_status: 'active' | 'trialing' | 'past_due' | 'canceled';
+  subscription_status:
+    | 'active'
+    | 'pending_payment'
+    | 'suspended'
+    | 'trialing'
+    | 'past_due'
+    | 'canceled';
+  access_granted: number;
+  current_period_end: string;
+  last_payment_ref: string;
   ai_boq_used: number;
   billing_provider: string;
   created_at: string;
+}
+
+export interface PaymentRecord {
+  id: string;
+  org_id: string;
+  org_name?: string;
+  plan_id: string;
+  amount_inr: number;
+  amount_usd: number;
+  currency: 'INR' | 'USD';
+  provider: 'razorpay' | 'stripe' | 'upi_manual';
+  status: 'pending' | 'pending_approval' | 'paid' | 'failed' | 'refunded';
+  payment_reference: string;
+  checkout_url: string;
+  notes: string;
+  paid_at: string;
+  created_at: string;
+}
+
+export interface CheckoutSessionResult {
+  payment: PaymentRecord;
+  checkout_url: string;
+  upi_id: string;
+  upi_uri: string;
+  mode: string;
+}
+
+export interface FounderOrgSummary extends Organization {
+  project_count: number;
+  user_count: number;
+  admin_email: string;
+  admin_name: string;
+}
+
+export interface FounderOverviewPayload {
+  organizations: FounderOrgSummary[];
+  payments: PaymentRecord[];
 }
 
 export interface ClientPortal {
@@ -235,6 +281,7 @@ export interface BootstrapPayload {
   plans: PlanSpec[];
   client_portals: ClientPortal[];
   audit_logs: AuditLog[];
+  payments: PaymentRecord[];
   users: User[];
   projects: Project[];
   active_project: ProjectBundle | null;

@@ -1,7 +1,10 @@
 import type {
   BootstrapPayload,
+  CheckoutSessionResult,
+  FounderOverviewPayload,
   IsolatedClientPayload,
   IsolatedVendorPayload,
+  PaymentRecord,
   PortalMode,
   PriceHistoryEntry,
   ProjectBundle,
@@ -11,6 +14,7 @@ import type {
 import {
   localApproveClientPortal,
   localApproveIsolatedClientPortal,
+  localBillingCheckout,
   localBootstrap,
   localCopyPastePackage,
   localCreateClientPortal,
@@ -23,6 +27,9 @@ import {
   localDownloadRfqExcel,
   localFetchPriceHistory,
   localForgotPassword,
+  localFounderOverview,
+  localFounderProvisionClient,
+  localFounderUpdateOrgAccess,
   localGetIsolatedClientPortal,
   localGetIsolatedVendorPortal,
   localGetProject,
@@ -37,6 +44,7 @@ import {
   localUploadAiBoq,
   localUploadExcelBoq,
   localUploadQuoteExcel,
+  localVerifyPayment,
   resetLocalDemoData,
 } from './localEngine';
 
@@ -254,6 +262,84 @@ export async function updateSubscription(
     body: JSON.stringify(payload),
   });
   return handleJson<BootstrapPayload>(res);
+}
+
+export async function createBillingCheckout(payload: {
+  org_id: string;
+  plan_id: string;
+  currency: 'INR' | 'USD';
+  provider: 'razorpay' | 'stripe' | 'upi_manual';
+  success_url?: string;
+}): Promise<CheckoutSessionResult> {
+  if (!(await isBackendAvailable())) {
+    return localBillingCheckout(payload);
+  }
+  const res = await fetch(`${BASE}/billing/checkout`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleJson<CheckoutSessionResult>(res);
+}
+
+export async function verifyBillingPayment(payload: {
+  payment_id: string;
+  transaction_ref?: string;
+  mode: 'instant_gateway' | 'utr_review';
+}): Promise<{ payment: PaymentRecord; bootstrap: BootstrapPayload }> {
+  if (!(await isBackendAvailable())) {
+    return localVerifyPayment(payload);
+  }
+  const res = await fetch(`${BASE}/billing/verify-payment`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleJson<{ payment: PaymentRecord; bootstrap: BootstrapPayload }>(res);
+}
+
+export async function fetchFounderOverview(): Promise<FounderOverviewPayload> {
+  if (!(await isBackendAvailable())) {
+    return localFounderOverview();
+  }
+  const res = await fetch(`${BASE}/founder/overview`);
+  return handleJson<FounderOverviewPayload>(res);
+}
+
+export async function founderUpdateOrgAccess(
+  orgId: string,
+  payload: { grant: boolean; plan_id?: string; payment_reference?: string; note?: string },
+): Promise<FounderOverviewPayload> {
+  if (!(await isBackendAvailable())) {
+    return localFounderUpdateOrgAccess(orgId, payload);
+  }
+  const res = await fetch(`${BASE}/founder/orgs/${encodeURIComponent(orgId)}/access`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleJson<FounderOverviewPayload>(res);
+}
+
+export async function founderProvisionClient(payload: {
+  org_name: string;
+  admin_name: string;
+  email: string;
+  password: string;
+  plan_id: string;
+  portal_mode: PortalMode;
+  grant_immediately: boolean;
+  payment_reference?: string;
+}): Promise<FounderOverviewPayload> {
+  if (!(await isBackendAvailable())) {
+    return localFounderProvisionClient(payload);
+  }
+  const res = await fetch(`${BASE}/founder/provision-client`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  return handleJson<FounderOverviewPayload>(res);
 }
 
 export async function createClientPortal(
