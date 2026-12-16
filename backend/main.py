@@ -1,7 +1,7 @@
 import base64
 import json
 import uuid
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional
 
 from fastapi import FastAPI, File, Form, HTTPException, UploadFile
@@ -21,6 +21,7 @@ from boq_engine import (
 )
 from db import get_conn, init_db, row_to_dict, rows_to_dicts
 from integrations import (
+    create_payment_checkout,
     gemini_extract_boq,
     send_password_reset_email,
     send_rfq_email,
@@ -46,6 +47,25 @@ def startup_event() -> None:
 
 def now_iso() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def future_iso(days: int = 30) -> str:
+    return (datetime.now(timezone.utc) + timedelta(days=days)).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def _require_active_access(conn: Any, org_id: str) -> Dict[str, Any]:
+    row = conn.execute("SELECT * FROM organizations WHERE id = ?", (org_id,)).fetchone()
+    if not row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Organization not found.")
+    org = row_to_dict(row)
+    if not int(org.get("access_granted", 0)):
+        conn.close()
+        raise HTTPException(
+            status_code=402,
+            detail="Workspace access requires an active paid subscription. Complete payment or contact your administrator.",
+        )
+    return org
 
 
 def _log_audit(conn: Any, org_id: str, actor_name: str, action: str, details: str) -> None:
@@ -96,6 +116,38 @@ class SubscriptionUpdate(BaseModel):
     portal_mode: str
     brand_color: str = "#ff385c"
     custom_domain: str = ""
+
+
+class CheckoutCreatePayload(BaseModel):
+    org_id: str
+    plan_id: str
+    currency: str = "INR"
+    provider: str = "razorpay"  # razorpay | stripe | upi_manual
+    success_url: str = ""
+
+
+class PaymentVerifyPayload(BaseModel):
+    payment_id: str
+    transaction_ref: str = ""
+    mode: str = "instant_gateway"  # instant_gateway | utr_review
+
+
+class FounderAccessUpdate(BaseModel):
+    grant: bool
+    plan_id: Optional[str] = None
+    payment_reference: str = ""
+    note: str = ""
+
+
+class FounderProvisionPayload(BaseModel):
+    org_name: str
+    admin_name: str
+    email: str
+    password: str = "atelier2026"
+    plan_id: str = "multi_studio"
+    portal_mode: str = "multi_client"
+    grant_immediately: bool = True
+    payment_reference: str = ""
 
 
 class ClientPortalCreate(BaseModel):
@@ -310,6 +362,9 @@ def _bootstrap_for_org(org_id: Optional[str] = None, project_id: Optional[str] =
     audit_logs = rows_to_dicts(
         conn.execute("SELECT * FROM audit_logs WHERE org_id = ? ORDER BY created_at DESC LIMIT 20", (oid,)).fetchall()
     )
+    payments = rows_to_dicts(
+        conn.execute("SELECT * FROM payments WHERE org_id = ? ORDER BY created_at DESC", (oid,)).fetchall()
+    )
     conn.close()
 
     active_pid = project_id if any(p["id"] == project_id for p in projects) else (projects[0]["id"] if projects else None)
@@ -323,6 +378,7 @@ def _bootstrap_for_org(org_id: Optional[str] = None, project_id: Optional[str] =
         "plans": list_plans(),
         "client_portals": client_portals,
         "audit_logs": audit_logs,
+        "payments": payments,
         "users": users,
         "projects": projects,
         "active_project": active_bundle,
@@ -371,7 +427,9 @@ def signup(payload: SignupPayload) -> Dict[str, Any]:
     portal_mode = "single_client" if payload.plan_id == "single_starter" else payload.portal_mode
 
     conn.execute(
-        "INSERT INTO organizations (id, name, slug, portal_mode, brand_color, custom_domain, plan_id, subscription_status, ai_boq_used, billing_provider, created_at) VALUES (?, ?, ?, ?, '#ff385c', '', ?, 'trialing', 0, 'stripe_test', ?)",
+        """INSERT INTO organizations
+        (id, name, slug, portal_mode, brand_color, custom_domain, plan_id, subscription_status, access_granted, current_period_end, last_payment_ref, ai_boq_used, billing_provider, created_at)
+        VALUES (?, ?, ?, ?, '#ff385c', '', ?, 'pending_payment', 0, '', '', 0, 'razorpay', ?)""",
         (oid, org_name, slug, portal_mode, plan["id"], created),
     )
 
@@ -497,25 +555,252 @@ def update_subscription(org_id: str, payload: SubscriptionUpdate) -> Dict[str, A
     plan = get_plan(payload.plan_id)
     effective_mode = "single_client" if not plan["limits"]["multi_client_portal"] else payload.portal_mode
     conn = get_conn()
-    if not conn.execute("SELECT 1 FROM organizations WHERE id = ?", (org_id,)).fetchone():
+    org_row = conn.execute("SELECT * FROM organizations WHERE id = ?", (org_id,)).fetchone()
+    if not org_row:
         conn.close()
         raise HTTPException(status_code=404, detail="Organization not found.")
+    org = row_to_dict(org_row)
+    next_status = "active" if int(org.get("access_granted", 0)) == 1 else org["subscription_status"]
     conn.execute(
-        "UPDATE organizations SET plan_id = ?, portal_mode = ?, brand_color = ?, custom_domain = ?, subscription_status = 'active' WHERE id = ?",
-        (plan["id"], effective_mode, payload.brand_color, payload.custom_domain.strip(), org_id),
+        "UPDATE organizations SET plan_id = ?, portal_mode = ?, brand_color = ?, custom_domain = ?, subscription_status = ? WHERE id = ?",
+        (plan["id"], effective_mode, payload.brand_color, payload.custom_domain.strip(), next_status, org_id),
     )
-    _log_audit(conn, org_id, "Admin", "subscription_updated", f"Switched to {plan['name']} · portal_mode={effective_mode}.")
+    _log_audit(conn, org_id, "Admin", "subscription_updated", f"Selected {plan['name']} · portal_mode={effective_mode}.")
     conn.commit()
     conn.close()
     return _bootstrap_for_org(org_id=org_id)
 
 
+@app.post("/api/billing/checkout")
+def billing_checkout(payload: CheckoutCreatePayload) -> Dict[str, Any]:
+    plan = get_plan(payload.plan_id)
+    conn = get_conn()
+    org_row = conn.execute("SELECT * FROM organizations WHERE id = ?", (payload.org_id,)).fetchone()
+    if not org_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Organization not found.")
+    org = row_to_dict(org_row)
+    admin_row = conn.execute("SELECT email FROM users WHERE org_id = ? AND role = 'Admin' LIMIT 1", (payload.org_id,)).fetchone()
+    admin_email = admin_row["email"] if admin_row else "billing@ateliermeridian.in"
+
+    pay_id = f"pay-{uuid.uuid4().hex[:8]}"
+    created = now_iso()
+    gw = create_payment_checkout(
+        org_name=org["name"],
+        admin_email=admin_email,
+        plan=plan,
+        currency=payload.currency,
+        provider=payload.provider,
+        payment_id=pay_id,
+        success_url=payload.success_url,
+    )
+    conn.execute(
+        """INSERT INTO payments
+        (id, org_id, plan_id, amount_inr, amount_usd, currency, provider, status, payment_reference, checkout_url, notes, paid_at, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?, 'pending', ?, ?, ?, '', ?)""",
+        (
+            pay_id,
+            payload.org_id,
+            plan["id"],
+            int(plan["price_monthly_inr"]),
+            int(plan["price_monthly_usd"]),
+            payload.currency.upper(),
+            payload.provider,
+            gw.get("gateway_ref", ""),
+            gw.get("checkout_url", ""),
+            f"Checkout initiated for {plan['name']}",
+            created,
+        ),
+    )
+    conn.commit()
+    payment = row_to_dict(conn.execute("SELECT * FROM payments WHERE id = ?", (pay_id,)).fetchone())
+    conn.close()
+    return {
+        "payment": payment,
+        "checkout_url": gw.get("checkout_url", ""),
+        "upi_id": gw.get("upi_id", ""),
+        "upi_uri": gw.get("upi_uri", ""),
+        "mode": gw.get("mode", "gateway_test_or_upi"),
+    }
+
+
+@app.post("/api/billing/verify-payment")
+def verify_payment(payload: PaymentVerifyPayload) -> Dict[str, Any]:
+    conn = get_conn()
+    pay_row = conn.execute("SELECT * FROM payments WHERE id = ?", (payload.payment_id,)).fetchone()
+    if not pay_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Payment record not found.")
+    pay = row_to_dict(pay_row)
+    org_id = pay["org_id"]
+    plan = get_plan(pay["plan_id"])
+    effective_mode = "single_client" if not plan["limits"]["multi_client_portal"] else "multi_client"
+    ref = payload.transaction_ref.strip() or pay["payment_reference"] or f"TXN-{uuid.uuid4().hex[:8].upper()}"
+
+    if payload.mode == "utr_review":
+        if not payload.transaction_ref.strip():
+            conn.close()
+            raise HTTPException(status_code=400, detail="Enter your UPI UTR or bank transaction reference number.")
+        conn.execute(
+            "UPDATE payments SET status = 'pending_approval', payment_reference = ?, notes = 'UPI/Bank reference submitted for verification' WHERE id = ?",
+            (ref, pay["id"]),
+        )
+        _log_audit(conn, org_id, "Billing", "utr_submitted", f"Submitted payment reference {ref} for {plan['name']}.")
+        conn.commit()
+        updated_pay = row_to_dict(conn.execute("SELECT * FROM payments WHERE id = ?", (pay["id"],)).fetchone())
+        conn.close()
+        return {"payment": updated_pay, "bootstrap": _bootstrap_for_org(org_id=org_id)}
+
+    paid_at = now_iso()
+    period_end = future_iso(30)
+    conn.execute(
+        "UPDATE payments SET status = 'paid', payment_reference = ?, paid_at = ?, notes = ? WHERE id = ?",
+        (ref, paid_at, f"Payment verified ({pay['provider']})", pay["id"]),
+    )
+    conn.execute(
+        """UPDATE organizations
+        SET plan_id = ?, portal_mode = ?, subscription_status = 'active', access_granted = 1,
+            current_period_end = ?, last_payment_ref = ?, billing_provider = ?
+        WHERE id = ?""",
+        (plan["id"], effective_mode, period_end, ref, pay["provider"], org_id),
+    )
+    _log_audit(conn, org_id, "Billing", "payment_verified", f"Activated {plan['name']} via {pay['provider']} (Ref: {ref}).")
+    conn.commit()
+    updated_pay = row_to_dict(conn.execute("SELECT * FROM payments WHERE id = ?", (pay["id"],)).fetchone())
+    conn.close()
+    return {"payment": updated_pay, "bootstrap": _bootstrap_for_org(org_id=org_id)}
+
+
+@app.post("/api/webhooks/stripe")
+@app.post("/api/webhooks/razorpay")
+def payment_gateway_webhook(payload: Dict[str, Any]) -> Dict[str, Any]:
+    """Receives Stripe Checkout / Razorpay Payment Link paid callbacks and grants org access."""
+    payment_id = (
+        payload.get("client_reference_id")
+        or payload.get("reference_id")
+        or (payload.get("data", {}).get("object", {}) if isinstance(payload.get("data"), dict) else {}).get("client_reference_id")
+        or payload.get("payment_id")
+        or ""
+    )
+    if not payment_id:
+        raise HTTPException(status_code=400, detail="Missing payment reference id in webhook payload.")
+    ref = str(payload.get("id") or payload.get("payment_ref") or f"WH-{uuid.uuid4().hex[:6].upper()}")
+    res = verify_payment(PaymentVerifyPayload(payment_id=str(payment_id), transaction_ref=ref, mode="instant_gateway"))
+    return {"ok": True, "payment": res["payment"]}
+
+
+@app.get("/api/founder/overview")
+def founder_overview() -> Dict[str, Any]:
+    conn = get_conn()
+    orgs = rows_to_dicts(conn.execute("SELECT * FROM organizations ORDER BY created_at DESC").fetchall())
+    for o in orgs:
+        o["project_count"] = conn.execute("SELECT COUNT(*) FROM projects WHERE org_id = ?", (o["id"],)).fetchone()[0]
+        o["user_count"] = conn.execute("SELECT COUNT(*) FROM users WHERE org_id = ? AND role != 'Vendor'", (o["id"],)).fetchone()[0]
+        admin_u = conn.execute("SELECT name, email FROM users WHERE org_id = ? AND role = 'Admin' LIMIT 1", (o["id"],)).fetchone()
+        o["admin_email"] = admin_u["email"] if admin_u else ""
+        o["admin_name"] = admin_u["name"] if admin_u else ""
+    payments = rows_to_dicts(
+        conn.execute(
+            """SELECT p.*, o.name as org_name
+               FROM payments p JOIN organizations o ON p.org_id = o.id
+               ORDER BY p.created_at DESC"""
+        ).fetchall()
+    )
+    conn.close()
+    return {"organizations": orgs, "payments": payments}
+
+
+@app.post("/api/founder/orgs/{org_id}/access")
+def founder_update_org_access(org_id: str, payload: FounderAccessUpdate) -> Dict[str, Any]:
+    conn = get_conn()
+    org_row = conn.execute("SELECT * FROM organizations WHERE id = ?", (org_id,)).fetchone()
+    if not org_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Organization not found.")
+    org = row_to_dict(org_row)
+    plan = get_plan(payload.plan_id or org["plan_id"])
+    effective_mode = "single_client" if not plan["limits"]["multi_client_portal"] else org["portal_mode"]
+
+    if payload.grant:
+        ref = payload.payment_reference.strip() or f"FOUNDER-{uuid.uuid4().hex[:6].upper()}"
+        paid_at = now_iso()
+        period_end = future_iso(30)
+        pending_pay = conn.execute(
+            "SELECT id FROM payments WHERE org_id = ? AND status IN ('pending', 'pending_approval') ORDER BY created_at DESC LIMIT 1",
+            (org_id,),
+        ).fetchone()
+        if pending_pay:
+            conn.execute(
+                "UPDATE payments SET status = 'paid', payment_reference = ?, paid_at = ?, notes = ? WHERE id = ?",
+                (ref, paid_at, payload.note.strip() or "Approved & activated by Founder", pending_pay["id"]),
+            )
+        else:
+            conn.execute(
+                """INSERT INTO payments
+                (id, org_id, plan_id, amount_inr, amount_usd, currency, provider, status, payment_reference, checkout_url, notes, paid_at, created_at)
+                VALUES (?, ?, ?, ?, ?, 'INR', 'upi_manual', 'paid', ?, '', ?, ?, ?)""",
+                (
+                    f"pay-{uuid.uuid4().hex[:8]}",
+                    org_id,
+                    plan["id"],
+                    int(plan["price_monthly_inr"]),
+                    int(plan["price_monthly_usd"]),
+                    ref,
+                    payload.note.strip() or "Manual access granted upon payment",
+                    paid_at,
+                    paid_at,
+                ),
+            )
+        conn.execute(
+            """UPDATE organizations
+            SET plan_id = ?, portal_mode = ?, subscription_status = 'active', access_granted = 1,
+                current_period_end = ?, last_payment_ref = ?
+            WHERE id = ?""",
+            (plan["id"], effective_mode, period_end, ref, org_id),
+        )
+        _log_audit(conn, org_id, "Platform Owner", "access_granted", f"Granted paid access for {plan['name']} (Ref: {ref}).")
+    else:
+        conn.execute(
+            "UPDATE organizations SET subscription_status = 'suspended', access_granted = 0 WHERE id = ?",
+            (org_id,),
+        )
+        _log_audit(conn, org_id, "Platform Owner", "access_revoked", payload.note.strip() or "Workspace access suspended.")
+
+    conn.commit()
+    conn.close()
+    return founder_overview()
+
+
+@app.post("/api/founder/provision-client")
+def founder_provision_client(payload: FounderProvisionPayload) -> Dict[str, Any]:
+    res = signup(
+        SignupPayload(
+            org_name=payload.org_name,
+            admin_name=payload.admin_name,
+            email=payload.email,
+            password=payload.password,
+            plan_id=payload.plan_id,
+            portal_mode=payload.portal_mode,
+        )
+    )
+    oid = res["bootstrap"]["active_organization"]["id"]
+    if payload.grant_immediately:
+        founder_update_org_access(
+            oid,
+            FounderAccessUpdate(
+                grant=True,
+                plan_id=payload.plan_id,
+                payment_reference=payload.payment_reference or f"INV-{uuid.uuid4().hex[:6].upper()}",
+                note="Provisioned with active paid access by Founder",
+            ),
+        )
+    return founder_overview()
+
+
 @app.post("/api/orgs/{org_id}/client-portals")
 def create_client_portal(org_id: str, payload: ClientPortalCreate) -> Dict[str, Any]:
     conn = get_conn()
-    if not conn.execute("SELECT 1 FROM organizations WHERE id = ?", (org_id,)).fetchone():
-        conn.close()
-        raise HTTPException(status_code=404, detail="Organization not found.")
+    _require_active_access(conn, org_id)
     if not conn.execute("SELECT 1 FROM projects WHERE id = ? AND org_id = ?", (payload.project_id, org_id)).fetchone():
         conn.close()
         raise HTTPException(status_code=404, detail="Project not found in this organization.")
@@ -599,11 +884,7 @@ def create_user(payload: UserCreate) -> Dict[str, Any]:
     if not payload.name.strip() or not email:
         raise HTTPException(status_code=400, detail="Name and email are required.")
     conn = get_conn()
-    org_row = conn.execute("SELECT * FROM organizations WHERE id = ?", (payload.org_id,)).fetchone()
-    if not org_row:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Organization not found.")
-    org = row_to_dict(org_row)
+    org = _require_active_access(conn, payload.org_id)
     plan = get_plan(org["plan_id"])
     seat_count = conn.execute("SELECT COUNT(*) FROM users WHERE org_id = ? AND role != 'Vendor'", (payload.org_id,)).fetchone()[0]
     if payload.role != "Vendor" and seat_count >= plan["limits"]["max_team_seats"]:
@@ -638,11 +919,7 @@ def create_project(payload: ProjectCreate) -> Dict[str, Any]:
     if not payload.name.strip() or not payload.client.strip():
         raise HTTPException(status_code=400, detail="Project name and client name are required.")
     conn = get_conn()
-    org_row = conn.execute("SELECT * FROM organizations WHERE id = ?", (payload.org_id,)).fetchone()
-    if not org_row:
-        conn.close()
-        raise HTTPException(status_code=404, detail="Organization not found.")
-    org = row_to_dict(org_row)
+    org = _require_active_access(conn, payload.org_id)
     plan = get_plan(org["plan_id"])
     proj_count = conn.execute("SELECT COUNT(*) FROM projects WHERE org_id = ?", (payload.org_id,)).fetchone()[0]
     if proj_count >= plan["limits"]["max_active_projects"]:
@@ -704,6 +981,7 @@ def copy_paste_package(project_id: str, payload: CopyPastePackageCreate) -> Dict
         raise HTTPException(status_code=404, detail="Project not found.")
     proj = row_to_dict(proj_row)
     org_id = proj["org_id"]
+    _require_active_access(conn, org_id)
     pkg_id = f"pkg-{uuid.uuid4().hex[:8]}"
     created = now_iso()
     conn.execute(
@@ -749,7 +1027,7 @@ async def upload_ai_boq(
         conn.close()
         raise HTTPException(status_code=404, detail="Project not found.")
     proj = row_to_dict(proj_row)
-    org = row_to_dict(conn.execute("SELECT * FROM organizations WHERE id = ?", (proj["org_id"],)).fetchone())
+    org = _require_active_access(conn, proj["org_id"])
     plan = get_plan(org["plan_id"])
     if int(org["ai_boq_used"]) >= plan["limits"]["max_ai_boq_per_month"]:
         conn.close()
@@ -786,6 +1064,7 @@ def _store_validated_boq(project_id: str, validated: List[Dict[str, Any]], route
         raise HTTPException(status_code=404, detail="Project not found.")
     proj = row_to_dict(proj_row)
     org_id = proj["org_id"]
+    _require_active_access(conn, org_id)
     conn.execute("DELETE FROM boq_items WHERE project_id = ? AND package_id IS NULL", (project_id,))
     created = now_iso()
     for item in validated:
@@ -858,6 +1137,7 @@ def create_packages_from_boq(project_id: str) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail="Project not found.")
     proj = row_to_dict(proj_row)
     org_id = proj["org_id"]
+    _require_active_access(conn, org_id)
     unassigned = rows_to_dicts(
         conn.execute("SELECT * FROM boq_items WHERE project_id = ? AND package_id IS NULL", (project_id,)).fetchall()
     )
@@ -905,6 +1185,7 @@ def create_rfq(project_id: str, payload: RfqCreate) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail="Project not found.")
     proj = row_to_dict(proj_row)
     org_id = proj["org_id"]
+    _require_active_access(conn, org_id)
     count = conn.execute("SELECT COUNT(*) FROM rfqs").fetchone()[0]
     rfq_code = f"RFQ-2026-{104 + count + 1}"
     while conn.execute("SELECT 1 FROM rfqs WHERE rfq_code = ?", (rfq_code,)).fetchone():
@@ -1217,6 +1498,7 @@ def select_vendors(project_id: str, payload: SelectionCreate) -> Dict[str, Any]:
         raise HTTPException(status_code=404, detail="Project not found.")
     proj = row_to_dict(proj_row)
     org_id = proj["org_id"]
+    _require_active_access(conn, org_id)
     conn.execute("DELETE FROM selections WHERE rfq_id = ?", (payload.rfq_id,))
     selected_at = now_iso()
 

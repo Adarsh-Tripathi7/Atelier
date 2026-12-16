@@ -209,3 +209,95 @@ def verify_google_id_token(id_token: str) -> Dict[str, Any]:
     if expected_aud and info.get("aud") != expected_aud:
         raise ValueError("Google token audience mismatch.")
     return {"email": info["email"], "name": info.get("name") or info["email"].split("@")[0]}
+
+
+def create_payment_checkout(
+    org_name: str,
+    admin_email: str,
+    plan: Dict[str, Any],
+    currency: str,
+    provider: str,
+    payment_id: str,
+    success_url: str = "",
+) -> Dict[str, Any]:
+    """
+    Creates a live Stripe Checkout Session or Razorpay Payment Link when credentials are configured.
+    Falls back cleanly to instant test checkout / Studio UPI payment verification when keys are unset.
+    """
+    upi_id = os.environ.get("ATELIER_UPI_ID", "atelier.rfq@okaxis").strip()
+    upi_name = os.environ.get("ATELIER_UPI_NAME", "Atelier Procurement").strip()
+    amt_inr = int(plan["price_monthly_inr"])
+    amt_usd = int(plan["price_monthly_usd"])
+
+    if provider == "stripe":
+        stripe_key = os.environ.get("STRIPE_SECRET_KEY", "").strip()
+        if stripe_key:
+            unit_amount = (amt_usd * 100) if currency.upper() == "USD" else (amt_inr * 100)
+            form = urllib.parse.urlencode(
+                {
+                    "mode": "payment",
+                    "customer_email": admin_email,
+                    "client_reference_id": payment_id,
+                    "success_url": success_url or "https://adarsh-tripathi7.github.io/Atelier/?payment=success",
+                    "cancel_url": success_url or "https://adarsh-tripathi7.github.io/Atelier/?payment=cancel",
+                    "line_items[0][price_data][currency]": currency.lower(),
+                    "line_items[0][price_data][product_data][name]": f"Atelier RFQ — {plan['name']} ({org_name})",
+                    "line_items[0][price_data][unit_amount]": str(unit_amount),
+                    "line_items[0][quantity]": "1",
+                }
+            ).encode("utf-8")
+            req = urllib.request.Request(
+                "https://api.stripe.com/v1/checkout/sessions",
+                data=form,
+                headers={"Authorization": f"Bearer {stripe_key}"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                return {
+                    "mode": "stripe_live",
+                    "checkout_url": data.get("url", ""),
+                    "gateway_ref": data.get("id", ""),
+                    "upi_id": upi_id,
+                }
+
+    if provider == "razorpay":
+        rz_key = os.environ.get("RAZORPAY_KEY_ID", "").strip()
+        rz_secret = os.environ.get("RAZORPAY_KEY_SECRET", "").strip()
+        if rz_key and rz_secret:
+            auth = base64.b64encode(f"{rz_key}:{rz_secret}".encode("utf-8")).decode("ascii")
+            payload = {
+                "amount": amt_inr * 100,
+                "currency": "INR",
+                "description": f"Atelier RFQ — {plan['name']} ({org_name})",
+                "reference_id": payment_id,
+                "customer": {"name": org_name, "email": admin_email},
+                "callback_url": success_url or "https://adarsh-tripathi7.github.io/Atelier/?payment=success",
+            }
+            req = urllib.request.Request(
+                "https://api.razorpay.com/v1/payment_links",
+                data=json.dumps(payload).encode("utf-8"),
+                headers={"Authorization": f"Basic {auth}", "Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=10) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                return {
+                    "mode": "razorpay_live",
+                    "checkout_url": data.get("short_url", ""),
+                    "gateway_ref": data.get("id", ""),
+                    "upi_id": upi_id,
+                }
+
+    # Test / Direct UPI fallback
+    upi_uri = (
+        f"upi://pay?pa={urllib.parse.quote(upi_id)}&pn={urllib.parse.quote(upi_name)}"
+        f"&am={amt_inr}&cu=INR&tn={urllib.parse.quote(payment_id)}"
+    )
+    return {
+        "mode": "gateway_test_or_upi",
+        "checkout_url": "",
+        "gateway_ref": f"CHK-{payment_id[-6:].upper()}",
+        "upi_id": upi_id,
+        "upi_uri": upi_uri,
+    }

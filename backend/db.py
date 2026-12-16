@@ -6,7 +6,7 @@ from typing import Any, Dict, List
 from auth import hash_password
 
 DB_PATH = Path(__file__).parent / "rfq_system.db"
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 
 def get_conn() -> sqlite3.Connection:
@@ -39,9 +39,29 @@ def init_db() -> None:
             custom_domain TEXT DEFAULT '',
             plan_id TEXT NOT NULL DEFAULT 'multi_studio',
             subscription_status TEXT NOT NULL DEFAULT 'active',
+            access_granted INTEGER NOT NULL DEFAULT 1,
+            current_period_end TEXT DEFAULT '',
+            last_payment_ref TEXT DEFAULT '',
             ai_boq_used INTEGER NOT NULL DEFAULT 2,
             billing_provider TEXT DEFAULT 'stripe_test',
             created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS payments (
+            id TEXT PRIMARY KEY,
+            org_id TEXT NOT NULL,
+            plan_id TEXT NOT NULL,
+            amount_inr INTEGER NOT NULL,
+            amount_usd INTEGER NOT NULL,
+            currency TEXT NOT NULL DEFAULT 'INR',
+            provider TEXT NOT NULL,
+            status TEXT NOT NULL,
+            payment_reference TEXT DEFAULT '',
+            checkout_url TEXT DEFAULT '',
+            notes TEXT DEFAULT '',
+            paid_at TEXT DEFAULT '',
+            created_at TEXT NOT NULL,
+            FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
         );
 
         CREATE TABLE IF NOT EXISTS users (
@@ -219,12 +239,21 @@ def _seed_data(cur: sqlite3.Cursor) -> None:
     demo_pw = hash_password("atelier2026")
 
     orgs = [
-        ("org-meridian", "Atelier Meridian Studio", "atelier-meridian", "multi_client", "#ff385c", "portal.ateliermeridian.in", "multi_studio", "active", 3, "stripe_test", "2026-11-10T08:00:00Z"),
-        ("org-kora", "Kora Hospitality (Single-Client)", "kora-hospitality", "single_client", "#0066cc", "", "single_starter", "trialing", 0, "razorpay_test", "2026-12-01T09:00:00Z"),
+        ("org-meridian", "Atelier Meridian Studio", "atelier-meridian", "multi_client", "#ff385c", "portal.ateliermeridian.in", "multi_studio", "active", 1, "2027-01-15T00:00:00Z", "PAY-MERIDIAN-2026", 3, "razorpay", "2026-11-10T08:00:00Z"),
+        ("org-kora", "Kora Hospitality (Single-Client)", "kora-hospitality", "single_client", "#0066cc", "", "single_starter", "active", 1, "2027-01-15T00:00:00Z", "PAY-KORA-2026", 0, "upi_manual", "2026-12-01T09:00:00Z"),
     ]
     cur.executemany(
-        "INSERT INTO organizations (id, name, slug, portal_mode, brand_color, custom_domain, plan_id, subscription_status, ai_boq_used, billing_provider, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        "INSERT INTO organizations (id, name, slug, portal_mode, brand_color, custom_domain, plan_id, subscription_status, access_granted, current_period_end, last_payment_ref, ai_boq_used, billing_provider, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         orgs,
+    )
+
+    seeded_payments = [
+        ("pay-meridian-1", "org-meridian", "multi_studio", 8999, 109, "INR", "razorpay", "paid", "PAY-MERIDIAN-2026", "", "Monthly Studio subscription activated", "2026-12-15T09:00:00Z", "2026-12-15T08:55:00Z"),
+        ("pay-kora-1", "org-kora", "single_starter", 2999, 39, "INR", "upi_manual", "paid", "PAY-KORA-2026", "", "Single-Client Starter verified via UPI UTR", "2026-12-15T09:30:00Z", "2026-12-15T09:20:00Z"),
+    ]
+    cur.executemany(
+        "INSERT INTO payments (id, org_id, plan_id, amount_inr, amount_usd, currency, provider, status, payment_reference, checkout_url, notes, paid_at, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        seeded_payments,
     )
 
     users = [
