@@ -14,8 +14,7 @@ import {
   UserCheck,
 } from 'lucide-react';
 import type { AuthSession, BootstrapPayload, PortalMode } from '../types';
-import { AtelierLogo } from './AtelierLogo';
-import { ThemeToggle } from './ThemeToggle';
+import { PublicNavbar, type PublicPage } from './PublicSite';
 import {
   forgotPassword,
   googleSignIn,
@@ -25,6 +24,9 @@ import {
 } from '../api';
 
 interface AuthGateProps {
+  initialView?: 'signin' | 'signup';
+  initialPlanId?: string;
+  onNavigatePublic?: (target: PublicPage | 'signin' | 'signup') => void;
   onAuthenticated: (session: AuthSession, bootstrap: BootstrapPayload) => void;
 }
 
@@ -64,14 +66,19 @@ function GoogleMark() {
   );
 }
 
-export function AuthGate({ onAuthenticated }: AuthGateProps) {
+export function AuthGate({
+  initialView = 'signin',
+  initialPlanId,
+  onNavigatePublic,
+  onAuthenticated,
+}: AuthGateProps) {
   const isFounderView = useMemo(
     () => new URLSearchParams(window.location.search).get('founder') === '1',
     [],
   );
   const googleClientId = import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined;
 
-  const [view, setView] = useState<AuthView>('signin');
+  const [view, setView] = useState<AuthView>(initialView);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
@@ -82,8 +89,21 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
   const [signupEmail, setSignupEmail] = useState('');
   const [signupPassword, setSignupPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [planId, setPlanId] = useState('multi_studio');
-  const [portalMode, setPortalMode] = useState<PortalMode>('multi_client');
+  const [planId, setPlanId] = useState(initialPlanId || 'multi_studio');
+  const [portalMode, setPortalMode] = useState<PortalMode>(
+    initialPlanId === 'single_starter' ? 'single_client' : 'multi_client',
+  );
+
+  useEffect(() => {
+    setView(initialView);
+  }, [initialView]);
+
+  useEffect(() => {
+    if (initialPlanId) {
+      setPlanId(initialPlanId);
+      setPortalMode(initialPlanId === 'single_starter' ? 'single_client' : 'multi_client');
+    }
+  }, [initialPlanId]);
 
   // Forgot / Reset password state
   const [resetEmail, setResetEmail] = useState('');
@@ -330,19 +350,21 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
   const resetStrength = passwordStrength(newPassword);
 
   return (
-    <div className="min-h-screen bg-[#faebd7] px-4 py-10 sm:px-8">
-      <div className="mx-auto max-w-[1080px]">
-        <div className="flex items-center justify-between border-b border-[#e5e5e5] pb-5">
-          <AtelierLogo size={30} />
-          <div className="flex items-center gap-3">
-            <span className="hidden text-[12px] text-[#5e5d59] sm:inline">
-              Interior Procurement & Rate Intelligence
-            </span>
-            <ThemeToggle />
-          </div>
-        </div>
-
-        <div className="mt-10 grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
+    <div className="flex min-h-screen flex-col bg-[#faebd7]">
+      <PublicNavbar
+        active={view === 'signup' ? 'signup' : 'signin'}
+        isFounderView={isFounderView}
+        onNavigate={(t) => {
+          if (t === 'signin' || t === 'signup') {
+            setView(t);
+            setError(null);
+            setNotice(null);
+          }
+          onNavigatePublic?.(t);
+        }}
+      />
+      <div className="mx-auto w-full max-w-[1160px] flex-1 px-4 py-10 sm:px-8">
+        <div className="grid grid-cols-1 gap-10 lg:grid-cols-12 lg:items-start">
           {/* Left Editorial Intro + Isolated Sandbox Access */}
           <div className="space-y-8 lg:col-span-6">
             <div>
@@ -437,6 +459,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                       setView('signin');
                       setError(null);
                       setNotice(null);
+                      onNavigatePublic?.('signin');
                     }}
                     className={`rounded-full px-5 py-1.5 text-[13px] font-medium ${
                       view === 'signin' ? 'bg-[#141413] text-white' : 'text-[#5e5d59]'
@@ -450,6 +473,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                       setView('signup');
                       setError(null);
                       setNotice(null);
+                      onNavigatePublic?.('signup');
                     }}
                     className={`rounded-full px-5 py-1.5 text-[13px] font-medium ${
                       view === 'signup' ? 'bg-[#141413] text-white' : 'text-[#5e5d59]'

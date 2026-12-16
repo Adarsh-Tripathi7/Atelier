@@ -55,8 +55,51 @@ import { BillingPortalsView } from './components/BillingPortalsView';
 import { ClientPortalView } from './components/ClientPortalView';
 import { FounderAccessView } from './components/FounderAccessView';
 import { PaywallGate } from './components/PaywallGate';
+import { PublicSite, type PublicPage } from './components/PublicSite';
 
 const SESSION_KEY = 'atelier_rfq_session_v1';
+
+type PublicRoute = PublicPage | 'signin' | 'signup';
+
+const TAB_TO_HASH: Record<WorkspaceTab, string> = {
+  overview: '#/overview',
+  admin: '#/settings',
+  boq: '#/boq',
+  purchase: '#/rfqs',
+  history: '#/price-history',
+  billing: '#/billing',
+  client_portal: '#/client-portal',
+  vendor: '#/vendor-simulator',
+  founder: '#/founder',
+};
+
+const HASH_TO_TAB: Record<string, WorkspaceTab> = {
+  '#/overview': 'overview',
+  '#/settings': 'admin',
+  '#/boq': 'boq',
+  '#/rfqs': 'purchase',
+  '#/price-history': 'history',
+  '#/billing': 'billing',
+  '#/client-portal': 'client_portal',
+  '#/vendor-simulator': 'vendor',
+  '#/founder': 'founder',
+};
+
+function parseHashRoute(hash: string): {
+  publicRoute: PublicRoute;
+  planId?: string;
+  workspaceTab?: WorkspaceTab;
+} {
+  const clean = (hash || '').split('?')[0].toLowerCase();
+  const queryPart = hash.includes('?') ? hash.split('?')[1] : '';
+  const planId = queryPart ? new URLSearchParams(queryPart).get('plan') || undefined : undefined;
+  const workspaceTab = HASH_TO_TAB[clean];
+  if (clean === '#/features') return { publicRoute: 'features', planId, workspaceTab };
+  if (clean === '#/pricing') return { publicRoute: 'pricing', planId, workspaceTab };
+  if (clean === '#/signin') return { publicRoute: 'signin', planId, workspaceTab };
+  if (clean === '#/signup') return { publicRoute: 'signup', planId, workspaceTab };
+  return { publicRoute: 'home', planId, workspaceTab };
+}
 
 const ALL_NAV_ITEMS: Array<{
   id: WorkspaceTab;
@@ -98,7 +141,10 @@ export function App() {
     }
   });
   const [data, setData] = useState<BootstrapPayload | null>(null);
-  const [activeTab, setActiveTab] = useState<WorkspaceTab>('overview');
+  const [hashState, setHashState] = useState(() => parseHashRoute(window.location.hash));
+  const [activeTab, setActiveTabState] = useState<WorkspaceTab>(
+    () => parseHashRoute(window.location.hash).workspaceTab || 'overview',
+  );
   const [boqRoute, setBoqRoute] = useState<BoqRoute>('excel');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -164,6 +210,36 @@ export function App() {
     }
   }, [portalSlug, vendorToken, session]);
 
+  const setActiveTab = (tab: WorkspaceTab) => {
+    setActiveTabState(tab);
+    const targetHash = TAB_TO_HASH[tab] || '#/overview';
+    if (window.location.hash !== targetHash) {
+      window.location.hash = targetHash;
+    }
+  };
+
+  const navigatePublic = (target: PublicRoute, planId?: string) => {
+    const baseHash = target === 'home' ? '#/' : `#/${target}`;
+    const nextHash = planId ? `${baseHash}?plan=${encodeURIComponent(planId)}` : baseHash;
+    setHashState({ publicRoute: target, planId });
+    if (window.location.hash !== nextHash) {
+      window.location.hash = nextHash;
+    }
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  useEffect(() => {
+    const onHashChange = () => {
+      const parsed = parseHashRoute(window.location.hash);
+      setHashState(parsed);
+      if (parsed.workspaceTab) {
+        setActiveTabState(parsed.workspaceTab);
+      }
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => window.removeEventListener('hashchange', onHashChange);
+  }, []);
+
   const handleAuthenticated = (newSession: AuthSession, bootstrap: BootstrapPayload) => {
     sessionStorage.setItem(SESSION_KEY, JSON.stringify(newSession));
     setSession(newSession);
@@ -188,6 +264,7 @@ export function App() {
     setSession(null);
     setData(null);
     setPreviewPortal(null);
+    navigatePublic('home');
   };
 
   const visibleNavItems = useMemo(() => {
@@ -467,9 +544,25 @@ export function App() {
     );
   }
 
-  // --- AUTH GATE (Require Sign-In for Studio / Subscriber Access) ---
+  // --- PUBLIC WEBSITE PAGES & AUTH GATE (Home, Workflow, Pricing, Sign In, Sign Up) ---
   if (!session) {
-    return <AuthGate onAuthenticated={handleAuthenticated} />;
+    if (hashState.publicRoute === 'signin' || hashState.publicRoute === 'signup') {
+      return (
+        <AuthGate
+          initialView={hashState.publicRoute}
+          initialPlanId={hashState.planId}
+          onNavigatePublic={(t) => navigatePublic(t)}
+          onAuthenticated={handleAuthenticated}
+        />
+      );
+    }
+    return (
+      <PublicSite
+        page={hashState.publicRoute}
+        onNavigate={(t, planId) => navigatePublic(t, planId)}
+        onAuthenticated={handleAuthenticated}
+      />
+    );
   }
 
   const activeBundle = data?.active_project ?? null;
