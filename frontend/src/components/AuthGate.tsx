@@ -353,7 +353,7 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                 </span>
               </h1>
               <p className="mt-4 text-[15px] leading-relaxed text-[#5e5d59]">
-                Sign in with Google or email, or open a trial workspace for your studio or single client project. Every workspace stays strictly private to its own BOQs, RFQs, and rate history.
+                Create your studio account, choose a subscription plan to unlock workspace access, and invite your design, estimation, and purchase team with their own logins and passwords.
               </p>
             </div>
 
@@ -682,9 +682,9 @@ export function AuthGate({ onAuthenticated }: AuthGateProps) {
                 <button
                   type="submit"
                   disabled={busy}
-                  className="pressable h-11 w-full rounded-full bg-[#141413] text-[14px] font-medium text-white hover:bg-[#30302e]"
+                  className="pressable h-11 w-full rounded-full bg-[#ff385c] text-[14px] font-medium text-white hover:bg-[#e00b41]"
                 >
-                  {busy ? 'Creating Account...' : 'Create Account & Start 14-Day Trial'}
+                  {busy ? 'Creating Account...' : 'Create Account & Continue to Payment'}
                 </button>
               </form>
             )}

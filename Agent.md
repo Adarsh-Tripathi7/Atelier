@@ -126,7 +126,7 @@ When building the website, the UI and data model should center around these core
   - `BOQ & Packages` (`BoqStudio.tsx`): Quick Paste, Excel Upload, Brief/AI Reader, plus inline validation table with unit & package `<datalist>` pickers.
   - `RFQs & Quotes` (`PurchaseWorkspace.tsx`): Focused 3-stage RFQ stepper (`1. Send to Vendors` · `2. Collect Quotes` · `3. Compare & Award`) + PO handoff JSON export.
   - `Price History` (`PriceHistoryView.tsx`): Searchable item-wise benchmark archive.
-  - `Studio & Settings` (`AdminWorkspace.tsx`, `BillingPortalsView.tsx`, `ClientPortalView.tsx`): Modal-driven `New Project` and `Add Member / Vendor` workflows, subscription & client portal links, and client view preview.
+  - `Studio & Settings` (`AdminWorkspace.tsx`, `BillingPortalsView.tsx`, `ClientPortalView.tsx`): Modal-driven `New Project` and `Add Member / Vendor` workflows (setting individual teammate login email & password + copy-credentials banner + `Set Password`), subscription & client portal links, and client view preview.
 - **Visual System & Theme (`frontend/src/index.css` & `frontend/src/theme.tsx`):**
   - **Light mode:** `AntiqueWhite` (`#faebd7`) canvas, pure `#ffffff` elevated cards, `#f5e6d3` parchment accents, hairline borders, Rausch (`#ff385c`) CTA, Apple-inspired pill controls & tactile press interactions.
   - **Dark mode:** Deep obsidian (`#111112`) canvas, `#1c1c1e` cards, `#232326` secondary containers, warm gold `#fde68a` Moon / `#1d1d1f` Sun toggle (`ThemeToggle.tsx`), crisp `#f5f5f7` primary text, `#2997ff` links, and dark semantic status badges.

@@ -5,10 +5,15 @@ import {
   Building2,
   Check,
   ClipboardPaste,
+  Copy,
+  Eye,
+  EyeOff,
   FileSpreadsheet,
   FolderPlus,
+  KeyRound,
   MapPin,
   Plus,
+  RefreshCw,
   Sparkles,
   UserPlus,
   X,
@@ -16,6 +21,7 @@ import {
 import type { BoqRoute, Project, ProjectBundle, User, UserRole, WorkspaceTab } from '../types';
 
 interface AdminWorkspaceProps {
+  orgName?: string;
   users: User[];
   projects: Project[];
   activeBundle: ProjectBundle | null;
@@ -34,7 +40,9 @@ interface AdminWorkspaceProps {
     role: string;
     specialty: string;
     company: string;
+    password?: string;
   }) => Promise<void>;
+  onUpdateUserPassword?: (userId: string, password: string) => Promise<void>;
   onLaunchBoqRoute: (route: BoqRoute) => void;
   onNavigate: (tab: WorkspaceTab) => void;
 }
@@ -47,13 +55,24 @@ const ROLES: UserRole[] = [
   'Client',
 ];
 
+function generateMemberPassword(): string {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789!@#$';
+  let out = '';
+  for (let i = 0; i < 10; i++) {
+    out += chars[Math.floor(Math.random() * chars.length)];
+  }
+  return out;
+}
+
 export function AdminWorkspace({
+  orgName,
   users,
   projects,
   activeBundle,
   onSelectProject,
   onCreateProject,
   onCreateUser,
+  onUpdateUserPassword,
   onLaunchBoqRoute,
 }: AdminWorkspaceProps) {
   const [showProjectModal, setShowProjectModal] = useState(false);
@@ -67,10 +86,22 @@ export function AdminWorkspace({
   const [showUserModal, setShowUserModal] = useState(false);
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
+  const [userPassword, setUserPassword] = useState('');
+  const [showUserPw, setShowUserPw] = useState(false);
   const [userRole, setUserRole] = useState<UserRole>('Design & Techno-Commercial');
   const [userSpecialty, setUserSpecialty] = useState('');
-  const [userCompany, setUserCompany] = useState('Atelier Meridian');
+  const [userCompany, setUserCompany] = useState(orgName || 'Atelier Studio');
   const [creatingUser, setCreatingUser] = useState(false);
+
+  const [createdCreds, setCreatedCreds] = useState<{
+    name: string;
+    email: string;
+    password: string;
+    role: string;
+  } | null>(null);
+  const [pwEditUser, setPwEditUser] = useState<User | null>(null);
+  const [newMemberPw, setNewMemberPw] = useState('');
+  const [savingMemberPw, setSavingMemberPw] = useState(false);
 
   const [roleFilter, setRoleFilter] = useState<string>('ALL');
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
@@ -108,17 +139,32 @@ export function AdminWorkspace({
   const handleUserSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!userName.trim() || !userEmail.trim()) return;
+    if (userRole !== 'Vendor' && userPassword.trim().length < 6) {
+      showToast('Set a login password (minimum 6 characters) for team members.', 'err');
+      return;
+    }
     setCreatingUser(true);
     try {
+      const assignedPassword = userPassword.trim();
       await onCreateUser({
         name: userName,
         email: userEmail,
         role: userRole,
         specialty: userSpecialty,
-        company: userCompany || 'Atelier Meridian',
+        company: userCompany || orgName || 'Studio',
+        password: userRole !== 'Vendor' ? assignedPassword : '',
       });
+      if (userRole !== 'Vendor') {
+        setCreatedCreds({
+          name: userName.trim(),
+          email: userEmail.trim().toLowerCase(),
+          password: assignedPassword,
+          role: userRole,
+        });
+      }
       setUserName('');
       setUserEmail('');
+      setUserPassword('');
       setUserSpecialty('');
       setShowUserModal(false);
       showToast(`Added ${userName} (${userRole}).`);
@@ -126,6 +172,32 @@ export function AdminWorkspace({
       showToast((err as Error).message, 'err');
     } finally {
       setCreatingUser(false);
+    }
+  };
+
+  const handleSaveMemberPassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!pwEditUser || !onUpdateUserPassword) return;
+    if (newMemberPw.trim().length < 6) {
+      showToast('Password must be at least 6 characters.', 'err');
+      return;
+    }
+    setSavingMemberPw(true);
+    try {
+      await onUpdateUserPassword(pwEditUser.id, newMemberPw.trim());
+      setCreatedCreds({
+        name: pwEditUser.name,
+        email: pwEditUser.email,
+        password: newMemberPw.trim(),
+        role: pwEditUser.role,
+      });
+      setPwEditUser(null);
+      setNewMemberPw('');
+      showToast(`Updated login password for ${pwEditUser.name}.`);
+    } catch (err) {
+      showToast((err as Error).message, 'err');
+    } finally {
+      setSavingMemberPw(false);
     }
   };
 
@@ -165,7 +237,12 @@ export function AdminWorkspace({
           )}
           <button
             type="button"
-            onClick={() => setShowUserModal(true)}
+            onClick={() => {
+              setUserCompany(orgName || 'Atelier Studio');
+              setUserPassword(generateMemberPassword());
+              setShowUserPw(true);
+              setShowUserModal(true);
+            }}
             className="pressable inline-flex h-10 items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-4 text-[13.5px] font-medium text-[#141413] hover:border-[#141413]"
           >
             <UserPlus className="h-4 w-4" />
@@ -325,6 +402,42 @@ export function AdminWorkspace({
           </div>
         </div>
 
+        {createdCreds && (
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#1b6b46]/30 bg-[#eef7f2] px-5 py-3.5 text-[13px]">
+            <div>
+              <div className="font-semibold text-[#1b6b46]">
+                Team Login Ready for {createdCreds.name} ({createdCreds.role})
+              </div>
+              <div className="mt-0.5 font-mono text-[12px] text-[#141413]">
+                Email: {createdCreds.email} · Password: {createdCreds.password}
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => {
+                  const loginUrl = `${window.location.origin}${window.location.pathname}`;
+                  void navigator.clipboard?.writeText(
+                    `Atelier RFQ Login (${createdCreds.role})\nURL: ${loginUrl}\nEmail: ${createdCreds.email}\nPassword: ${createdCreds.password}`,
+                  );
+                  showToast('Login credentials copied to clipboard.');
+                }}
+                className="pressable inline-flex items-center gap-1.5 rounded-full bg-[#1b6b46] px-3.5 py-1.5 text-[12px] font-medium text-white"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Copy Login
+              </button>
+              <button
+                type="button"
+                onClick={() => setCreatedCreds(null)}
+                className="rounded-full p-1 text-[#5e5d59] hover:text-[#141413]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+          </div>
+        )}
+
         <div className="overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white">
           {filteredUsers.map((u, idx) => (
             <div
@@ -344,15 +457,30 @@ export function AdminWorkspace({
                   </div>
                 </div>
               </div>
-              <span
-                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                  u.role === 'Vendor'
-                    ? 'bg-[#f0f6fc] text-[#0066cc]'
-                    : 'bg-[#f7f7f7] text-[#30302e]'
-                }`}
-              >
-                {u.role}
-              </span>
+              <div className="flex items-center gap-2">
+                {u.role !== 'Vendor' && onUpdateUserPassword && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setPwEditUser(u);
+                      setNewMemberPw(generateMemberPassword());
+                    }}
+                    className="pressable inline-flex items-center gap-1 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-3 py-1 text-[11.5px] font-medium text-[#30302e] hover:bg-[#f0f0f0]"
+                  >
+                    <KeyRound className="h-3 w-3" />
+                    Set Password
+                  </button>
+                )}
+                <span
+                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                    u.role === 'Vendor'
+                      ? 'bg-[#f0f6fc] text-[#0066cc]'
+                      : 'bg-[#f7f7f7] text-[#30302e]'
+                  }`}
+                >
+                  {u.role}
+                </span>
+              </div>
             </div>
           ))}
         </div>
@@ -477,7 +605,9 @@ export function AdminWorkspace({
                   Add Team Member or Vendor
                 </div>
                 <p className="mt-0.5 text-[13px] text-[#5e5d59]">
-                  Team logins default to password <span className="font-mono-index">atelier2026</span> until reset.
+                  {userRole === 'Vendor'
+                    ? 'Vendors quote via one-click RFQ links or returned Excel files.'
+                    : 'Create an individual login email and password for this team member.'}
                 </p>
               </div>
               <button
@@ -525,6 +655,45 @@ export function AdminWorkspace({
                   ))}
                 </select>
               </div>
+              {userRole !== 'Vendor' && (
+                <div>
+                  <div className="flex items-center justify-between">
+                    <label className="block text-[12px] font-medium text-[#5e5d59]">
+                      Login Password (min 6 chars)
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUserPassword(generateMemberPassword());
+                        setShowUserPw(true);
+                      }}
+                      className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0066cc] hover:underline"
+                    >
+                      <RefreshCw className="h-3 w-3" />
+                      Generate
+                    </button>
+                  </div>
+                  <div className="relative mt-1">
+                    <input
+                      required
+                      minLength={6}
+                      type={showUserPw ? 'text' : 'password'}
+                      value={userPassword}
+                      onChange={(e) => setUserPassword(e.target.value)}
+                      placeholder="Set member's login password"
+                      className="h-10 w-full rounded-lg border border-[#e5e5e5] bg-white pr-10 pl-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => setShowUserPw((v) => !v)}
+                      aria-label={showUserPw ? 'Hide password' : 'Show password'}
+                      className="absolute top-1/2 right-3 -translate-y-1/2 text-[#87867f] hover:text-[#141413]"
+                    >
+                      {showUserPw ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    </button>
+                  </div>
+                </div>
+              )}
               <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                 <div>
                   <label className="block text-[12px] font-medium text-[#5e5d59]">
@@ -561,6 +730,73 @@ export function AdminWorkspace({
                   className="pressable rounded-full bg-[#141413] px-5 py-2 text-[13.5px] font-medium text-white hover:bg-[#30302e] disabled:opacity-50"
                 >
                   {creatingUser ? 'Adding...' : 'Save Profile'}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Update Team Member Password */}
+      {pwEditUser && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form
+            onSubmit={handleSaveMemberPassword}
+            className="w-full max-w-md rounded-2xl border border-[#e5e5e5] bg-white p-6 surface-float"
+          >
+            <div className="flex items-start justify-between border-b border-[#e5e5e5] pb-4">
+              <div>
+                <div className="flex items-center gap-2 text-[17px] font-semibold text-[#141413]">
+                  <KeyRound className="h-4 w-4 text-[#141413]" />
+                  Set Password for {pwEditUser.name}
+                </div>
+                <p className="mt-0.5 text-[12.5px] text-[#5e5d59]">{pwEditUser.email}</p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setPwEditUser(null)}
+                className="rounded-full p-1.5 text-[#5e5d59] hover:bg-[#f0f0f0]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+            <div className="mt-4 space-y-4">
+              <div>
+                <div className="flex items-center justify-between">
+                  <label className="block text-[12px] font-medium text-[#5e5d59]">
+                    New Login Password (min 6 chars)
+                  </label>
+                  <button
+                    type="button"
+                    onClick={() => setNewMemberPw(generateMemberPassword())}
+                    className="inline-flex items-center gap-1 text-[11.5px] font-medium text-[#0066cc] hover:underline"
+                  >
+                    <RefreshCw className="h-3 w-3" />
+                    Generate
+                  </button>
+                </div>
+                <input
+                  required
+                  minLength={6}
+                  value={newMemberPw}
+                  onChange={(e) => setNewMemberPw(e.target.value)}
+                  className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 font-mono text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                />
+              </div>
+              <div className="flex justify-end gap-2">
+                <button
+                  type="button"
+                  onClick={() => setPwEditUser(null)}
+                  className="rounded-full border border-[#e5e5e5] px-4 py-2 text-[13px] font-medium text-[#5e5d59]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={savingMemberPw}
+                  className="pressable rounded-full bg-[#141413] px-5 py-2 text-[13px] font-medium text-white hover:bg-[#30302e]"
+                >
+                  {savingMemberPw ? 'Updating...' : 'Save Password'}
                 </button>
               </div>
             </div>

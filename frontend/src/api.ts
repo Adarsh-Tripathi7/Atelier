@@ -41,6 +41,7 @@ import {
   localSignup,
   localSubmitQuote,
   localUpdateSubscription,
+  localUpdateUserPassword,
   localUploadAiBoq,
   localUploadExcelBoq,
   localUploadQuoteExcel,
@@ -397,6 +398,7 @@ export async function createUser(payload: {
   specialty: string;
   company: string;
   phone?: string;
+  password?: string;
   org_id?: string;
 }): Promise<User> {
   if (!(await isBackendAvailable())) {
@@ -408,6 +410,21 @@ export async function createUser(payload: {
     body: JSON.stringify(payload),
   });
   return handleJson<User>(res);
+}
+
+export async function updateUserPassword(
+  userId: string,
+  password: string,
+): Promise<{ ok: boolean }> {
+  if (!(await isBackendAvailable())) {
+    return localUpdateUserPassword(userId, password);
+  }
+  const res = await fetch(`${BASE}/users/${encodeURIComponent(userId)}/password`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ password }),
+  });
+  return handleJson<{ ok: boolean }>(res);
 }
 
 export async function createProject(payload: {

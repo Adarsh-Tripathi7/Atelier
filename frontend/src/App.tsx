@@ -26,6 +26,7 @@ import {
   getEngineLabel,
   resetBrowserDemo,
   signupWorkspace,
+  updateUserPassword,
 } from './api';
 import type {
   AuthSession,
@@ -267,10 +268,15 @@ export function App() {
     role: string;
     specialty: string;
     company: string;
+    password?: string;
   }) => {
     const orgId = data?.active_organization.id || 'org-meridian';
     const user = await createUser({ ...payload, org_id: orgId });
     setData((prev) => (prev ? { ...prev, users: [...prev.users, user] } : prev));
+  };
+
+  const handleUpdateUserPassword = async (userId: string, password: string) => {
+    await updateUserPassword(userId, password);
   };
 
   const handleLaunchBoqRoute = (route: BoqRoute) => {
@@ -735,12 +741,14 @@ export function App() {
               )}
               {activeTab === 'admin' && (
                 <AdminWorkspace
+                  orgName={activeOrg?.name}
                   users={users}
                   projects={projects}
                   activeBundle={activeBundle}
                   onSelectProject={handleSelectProject}
                   onCreateProject={handleCreateProject}
                   onCreateUser={handleCreateUser}
+                  onUpdateUserPassword={handleUpdateUserPassword}
                   onLaunchBoqRoute={handleLaunchBoqRoute}
                   onNavigate={setActiveTab}
                 />

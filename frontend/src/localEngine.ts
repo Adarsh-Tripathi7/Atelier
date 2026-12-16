@@ -990,6 +990,7 @@ export function localCreateUser(payload: {
   specialty: string;
   company: string;
   phone?: string;
+  password?: string;
   org_id?: string;
 }): User {
   const state = loadState();
@@ -1005,6 +1006,10 @@ export function localCreateUser(payload: {
   const normalizedEmail = payload.email.trim().toLowerCase();
   if (!payload.name.trim() || !normalizedEmail) {
     throw new Error('Name and email are required.');
+  }
+  const rawPassword = (payload.password || '').trim() || 'atelier2026';
+  if (payload.role !== 'Vendor' && rawPassword.length < 6) {
+    throw new Error('Team member password must be at least 6 characters.');
   }
   const dup =
     payload.role !== 'Vendor'
@@ -1030,11 +1035,28 @@ export function localCreateUser(payload: {
   state.users.push(user);
   if (user.role !== 'Vendor') {
     if (!state.passwords) state.passwords = {};
-    state.passwords[normalizedEmail] = 'atelier2026';
+    state.passwords[normalizedEmail] = rawPassword;
   }
   addAudit(state, oid, 'Admin', 'user_onboarded', `Added ${user.name} (${user.role}).`);
   saveState(state);
   return user;
+}
+
+export function localUpdateUserPassword(userId: string, password: string): { ok: boolean } {
+  const rawPw = password.trim();
+  if (rawPw.length < 6) throw new Error('Password must be at least 6 characters.');
+  const state = loadState();
+  const user = state.users.find((u) => u.id === userId);
+  if (!user) throw new Error('Team member not found.');
+  if (user.role === 'Vendor') {
+    throw new Error('Vendors use RFQ magic links and do not have workspace login passwords.');
+  }
+  requireActiveAccess(state, user.org_id || state.organizations[0].id);
+  if (!state.passwords) state.passwords = {};
+  state.passwords[user.email.toLowerCase()] = rawPw;
+  addAudit(state, user.org_id || 'org-meridian', 'Admin', 'user_password_updated', `Updated login password for ${user.name} (${user.email}).`);
+  saveState(state);
+  return { ok: true };
 }
 
 export function localCreateProject(payload: {

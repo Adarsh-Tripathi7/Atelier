@@ -183,7 +183,12 @@ class UserCreate(BaseModel):
     specialty: str = ""
     company: str = "Atelier Meridian"
     phone: str = ""
+    password: str = ""
     org_id: str = "org-meridian"
+
+
+class UserPasswordUpdate(BaseModel):
+    password: str
 
 
 class ProjectCreate(BaseModel):
@@ -902,7 +907,13 @@ def create_user(payload: UserCreate) -> Dict[str, Any]:
     uid = f"u-{uuid.uuid4().hex[:8]}"
     initials = "".join(p[0].upper() for p in payload.name.strip().split() if p)[:2] or "TM"
     created = now_iso()
-    pw_hash = hash_password("atelier2026") if payload.role != "Vendor" else ""
+    pw_hash = ""
+    if payload.role != "Vendor":
+        raw_pw = payload.password.strip() or "atelier2026"
+        if len(raw_pw) < 6:
+            conn.close()
+            raise HTTPException(status_code=400, detail="Team member password must be at least 6 characters.")
+        pw_hash = hash_password(raw_pw)
     conn.execute(
         "INSERT INTO users (id, org_id, name, email, password_hash, role, specialty, company, phone, avatar_initials, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
         (uid, payload.org_id, payload.name.strip(), email, pw_hash, payload.role, payload.specialty.strip(), payload.company.strip(), payload.phone.strip(), initials, created),
@@ -912,6 +923,28 @@ def create_user(payload: UserCreate) -> Dict[str, Any]:
     user = row_to_dict(conn.execute("SELECT id, org_id, name, email, role, specialty, company, phone, avatar_initials, created_at FROM users WHERE id = ?", (uid,)).fetchone())
     conn.close()
     return user
+
+
+@app.post("/api/users/{user_id}/password")
+def update_user_password(user_id: str, payload: UserPasswordUpdate) -> Dict[str, Any]:
+    raw_pw = payload.password.strip()
+    if len(raw_pw) < 6:
+        raise HTTPException(status_code=400, detail="Password must be at least 6 characters.")
+    conn = get_conn()
+    user_row = conn.execute("SELECT * FROM users WHERE id = ?", (user_id,)).fetchone()
+    if not user_row:
+        conn.close()
+        raise HTTPException(status_code=404, detail="Team member not found.")
+    user = row_to_dict(user_row)
+    if user["role"] == "Vendor":
+        conn.close()
+        raise HTTPException(status_code=400, detail="Vendors use RFQ magic links and do not have workspace login passwords.")
+    _require_active_access(conn, user["org_id"])
+    conn.execute("UPDATE users SET password_hash = ? WHERE id = ?", (hash_password(raw_pw), user_id))
+    _log_audit(conn, user["org_id"], "Admin", "user_password_updated", f"Updated login password for {user['name']} ({user['email']}).")
+    conn.commit()
+    conn.close()
+    return {"ok": True}
 
 
 @app.post("/api/projects")
