@@ -1,4 +1,5 @@
 import type {
+  AppNotification,
   BootstrapPayload,
   CheckoutSessionResult,
   FounderOverviewPayload,
@@ -9,12 +10,14 @@ import type {
   PortalMode,
   PriceHistoryEntry,
   ProjectBundle,
+  PurchaseOrder,
   QuoteChannel,
   User,
   VendorRfqOverview,
 } from './types';
 import {
   localAcceptMemberInvite,
+  localAcknowledgePo,
   localApproveClientPortal,
   localApproveIsolatedClientPortal,
   localBillingCheckout,
@@ -28,6 +31,7 @@ import {
   localCreateUser,
   localCreateVendorToken,
   localDownloadBoqTemplate,
+  localDownloadPoExcel,
   localDownloadRfqExcel,
   localFetchPriceHistory,
   localForgotPassword,
@@ -36,7 +40,11 @@ import {
   localFounderUpdateOrgAccess,
   localGetIsolatedClientPortal,
   localGetIsolatedVendorPortal,
+  localGetNotifications,
   localGetProject,
+  localGetPurchaseOrders,
+  localMarkAllNotificationsRead,
+  localMarkNotificationRead,
   localGetVendorAllRfqs,
   localGoogleSignIn,
   localLogin,
@@ -776,6 +784,85 @@ export async function fetchPriceHistory(orgId = 'org-meridian', q = ''): Promise
   if (q) params.set('q', q);
   const res = await fetch(`${BASE}/price-history?${params.toString()}`);
   return handleJson<PriceHistoryEntry[]>(res);
+}
+
+export async function fetchPurchaseOrders(
+  orgId = 'org-meridian',
+  vendorId?: string,
+  projectId?: string,
+): Promise<PurchaseOrder[]> {
+  if (!(await isBackendAvailable())) {
+    return localGetPurchaseOrders(orgId, vendorId, projectId);
+  }
+  const params = new URLSearchParams({ org_id: orgId });
+  if (vendorId) params.set('vendor_id', vendorId);
+  if (projectId) params.set('project_id', projectId);
+  const res = await fetch(`${BASE}/purchase-orders?${params.toString()}`);
+  return handleJson<PurchaseOrder[]>(res);
+}
+
+export async function downloadPoExcel(poId: string, poNumber: string): Promise<void> {
+  if (!(await isBackendAvailable())) {
+    localDownloadPoExcel(poId);
+    return;
+  }
+  const url = `${BASE}/purchase-orders/${encodeURIComponent(poId)}/po.xlsx`;
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = `${poNumber}.xlsx`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+}
+
+export async function acknowledgePurchaseOrder(
+  poId: string,
+  vendorId: string,
+  note = '',
+): Promise<PurchaseOrder> {
+  if (!(await isBackendAvailable())) {
+    return localAcknowledgePo(poId, vendorId, note);
+  }
+  const res = await fetch(`${BASE}/purchase-orders/${encodeURIComponent(poId)}/acknowledge`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ vendor_id: vendorId, note }),
+  });
+  return handleJson<PurchaseOrder>(res);
+}
+
+export async function fetchNotifications(
+  orgId = 'org-meridian',
+  userId = '',
+  role = '',
+): Promise<AppNotification[]> {
+  if (!(await isBackendAvailable())) {
+    return localGetNotifications(orgId, userId, role);
+  }
+  const params = new URLSearchParams({ org_id: orgId, user_id: userId, role });
+  const res = await fetch(`${BASE}/notifications?${params.toString()}`);
+  return handleJson<AppNotification[]>(res);
+}
+
+export async function markNotificationRead(notifId: string): Promise<{ ok: boolean }> {
+  if (!(await isBackendAvailable())) {
+    return localMarkNotificationRead(notifId);
+  }
+  const res = await fetch(`${BASE}/notifications/${encodeURIComponent(notifId)}/read`, { method: 'POST' });
+  return handleJson<{ ok: boolean }>(res);
+}
+
+export async function markAllNotificationsRead(
+  orgId = 'org-meridian',
+  userId = '',
+  role = '',
+): Promise<{ ok: boolean }> {
+  if (!(await isBackendAvailable())) {
+    return localMarkAllNotificationsRead(orgId, userId, role);
+  }
+  const params = new URLSearchParams({ org_id: orgId, user_id: userId, role });
+  const res = await fetch(`${BASE}/notifications/read-all?${params.toString()}`, { method: 'POST' });
+  return handleJson<{ ok: boolean }>(res);
 }
 
 export function resetBrowserDemo(): BootstrapPayload {

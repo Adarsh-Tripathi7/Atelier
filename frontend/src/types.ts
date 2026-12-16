@@ -296,6 +296,60 @@ export interface PriceHistoryEntry {
   recorded_at: string;
 }
 
+export interface PurchaseOrderItem {
+  id: string;
+  po_id: string;
+  package_id: string;
+  boq_item_id: string;
+  item_code: string;
+  description: string;
+  specification: string;
+  quantity: number;
+  unit: string;
+  unit_rate: number;
+  line_total: number;
+  lead_time_days: number;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  org_id: string;
+  project_id: string;
+  project_name?: string;
+  project_location?: string;
+  rfq_id: string;
+  rfq_code: string;
+  po_number: string;
+  vendor_id: string;
+  vendor_name: string;
+  vendor_email: string;
+  vendor_company: string;
+  subtotal: number;
+  gst_percent: number;
+  gst_amount: number;
+  total_amount: number;
+  status: 'issued' | 'acknowledged';
+  notes: string;
+  issued_at: string;
+  acknowledged_at: string;
+  vendor_note: string;
+  items: PurchaseOrderItem[];
+}
+
+export interface AppNotification {
+  id: string;
+  org_id: string;
+  recipient_user_id: string;
+  recipient_role: string;
+  category: string;
+  title: string;
+  message: string;
+  target_tab: string;
+  link_ref: string;
+  is_read: boolean;
+  created_at: string;
+}
+
 export interface ProjectBundle {
   project: Project;
   packages: Package[];
@@ -303,6 +357,7 @@ export interface ProjectBundle {
   error_report: ErrorReportItem[];
   rfqs: Rfq[];
   selections: Selection[];
+  purchase_orders?: PurchaseOrder[];
 }
 
 export interface BootstrapPayload {

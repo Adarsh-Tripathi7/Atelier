@@ -1,5 +1,6 @@
 import * as XLSX from 'xlsx';
 import type {
+  AppNotification,
   AuditLog,
   BoqItem,
   BoqRoute,
@@ -20,6 +21,8 @@ import type {
   PriceHistoryEntry,
   Project,
   ProjectBundle,
+  PurchaseOrder,
+  PurchaseOrderItem,
   Quote,
   QuoteChannel,
   Rfq,
@@ -29,7 +32,7 @@ import type {
   VendorRfqOverview,
 } from './types';
 
-const STORAGE_KEY = 'atelier_rfq_gh_pages_v4';
+const STORAGE_KEY = 'atelier_rfq_gh_pages_v5';
 
 export const DEFAULT_ROLE_PERMISSIONS: Record<string, PermissionKey[]> = {
   Admin: ['overview', 'boq', 'rfqs', 'price_history', 'manage_team', 'billing', 'client_portal'],
@@ -142,6 +145,8 @@ interface LocalDbState {
   rfqs: StoredRfq[];
   quotes: Quote[];
   selections: Selection[];
+  purchase_orders: PurchaseOrder[];
+  notifications: AppNotification[];
   price_history: PriceHistoryEntry[];
 }
 
@@ -409,6 +414,8 @@ function seedState(): LocalDbState {
     rfqs,
     quotes,
     selections: [],
+    purchase_orders: [],
+    notifications: [],
     price_history,
   };
 }
@@ -417,6 +424,8 @@ function migrateParsedState(parsed: LocalDbState, seeded: LocalDbState): LocalDb
   if (!Array.isArray(parsed.payments) || parsed.payments.length === 0) {
     parsed.payments = seeded.payments;
   }
+  if (!Array.isArray(parsed.purchase_orders)) parsed.purchase_orders = [];
+  if (!Array.isArray(parsed.notifications)) parsed.notifications = [];
   if (!parsed.passwords) parsed.passwords = {};
   parsed.organizations.forEach((o) => {
     if (o.access_granted === undefined) {
@@ -444,6 +453,7 @@ function loadState(): LocalDbState {
   try {
     const raw =
       localStorage.getItem(STORAGE_KEY) ||
+      localStorage.getItem('atelier_rfq_gh_pages_v4') ||
       localStorage.getItem('atelier_rfq_gh_pages_v3') ||
       localStorage.getItem('atelier_rfq_gh_pages_v2');
     if (raw) {
@@ -493,7 +503,17 @@ function buildBundle(state: LocalDbState, projectId: string): ProjectBundle {
       error: i.validation_error,
     }));
 
-  return { project, packages, boq_items, error_report, rfqs, selections };
+  const purchase_orders = (state.purchase_orders || [])
+    .filter((po) => po.project_id === projectId)
+    .map((po) => ({
+      ...po,
+      project_name: po.project_name || project.name,
+      project_location: po.project_location || project.location,
+    }))
+    .slice()
+    .reverse();
+
+  return { project, packages, boq_items, error_report, rfqs, selections, purchase_orders };
 }
 
 export function localBootstrap(orgId?: string, projectId?: string): BootstrapPayload {
@@ -1851,11 +1871,18 @@ export function localSelectVendors(
   },
 ): ProjectBundle {
   const state = loadState();
+  if (!state.purchase_orders) state.purchase_orders = [];
+  if (!state.notifications) state.notifications = [];
   const proj = state.projects.find((p) => p.id === projectId)!;
   const oid = proj.org_id || state.organizations[0].id;
   requireActiveAccess(state, oid);
   state.selections = state.selections.filter((s) => s.rfq_id !== payload.rfq_id);
+  state.purchase_orders = state.purchase_orders.filter((po) => po.rfq_id !== payload.rfq_id);
   const selectedAt = nowIso();
+  const rfq = state.rfqs.find((r) => r.id === payload.rfq_id);
+  const rfqCode = rfq?.rfq_code || payload.rfq_id;
+
+  const byVendor = new Map<string, typeof payload.awards>();
   for (const aw of payload.awards) {
     const vendor = state.users.find((u) => u.id === aw.vendor_id);
     const pkg = state.packages.find((p) => p.id === aw.package_id);
@@ -1873,16 +1900,252 @@ export function localSelectVendors(
       quote_id: aw.quote_id,
       awarded_amount: aw.awarded_amount,
       selected_at: selectedAt,
-      handoff_status: 'ready_for_external_po',
+      handoff_status: 'po_issued',
     });
     if (pkg) pkg.status = 'awarded';
+    const arr = byVendor.get(aw.vendor_id) || [];
+    arr.push(aw);
+    byVendor.set(aw.vendor_id, arr);
   }
-  const rfq = state.rfqs.find((r) => r.id === payload.rfq_id);
+
+  for (const [vendorId, vendorAwards] of byVendor.entries()) {
+    const vendor = state.users.find((u) => u.id === vendorId);
+    const poId = uid('po');
+    let poNumCount = 100 + state.purchase_orders.length + 1;
+    let poNumber = `PO-2026-${poNumCount}`;
+    while (state.purchase_orders.some((p) => p.po_number === poNumber)) {
+      poNumCount += 1;
+      poNumber = `PO-2026-${poNumCount}`;
+    }
+
+    const seenBoq = new Set<string>();
+    const poItems: PurchaseOrderItem[] = [];
+    let gstPercent = 18;
+    for (const aw of vendorAwards) {
+      const q = state.quotes.find((qt) => qt.id === aw.quote_id);
+      if (q?.gst_percent != null) gstPercent = q.gst_percent;
+      const targets =
+        aw.boq_item_id
+          ? state.boq_items.filter((b) => b.id === aw.boq_item_id)
+          : state.boq_items.filter((b) => b.package_id === aw.package_id);
+      for (const b of targets) {
+        if (seenBoq.has(b.id)) continue;
+        seenBoq.add(b.id);
+        const qi = q?.items.find((x) => x.boq_item_id === b.id);
+        const qty = b.quantity ?? 1;
+        const unitRate = qi ? qi.unit_rate : Math.round((aw.awarded_amount / Math.max(qty, 1)) * 100) / 100;
+        const lineTotal = Math.round(qty * unitRate * 100) / 100;
+        poItems.push({
+          id: uid('poi'),
+          po_id: poId,
+          package_id: b.package_id || aw.package_id,
+          boq_item_id: b.id,
+          item_code: b.item_code,
+          description: b.description,
+          specification: b.specification || '',
+          quantity: qty,
+          unit: b.unit || 'Nos',
+          unit_rate: unitRate,
+          line_total: lineTotal,
+          lead_time_days: qi?.lead_time_days ?? 14,
+        });
+      }
+    }
+
+    const subtotal =
+      poItems.length > 0
+        ? Math.round(poItems.reduce((s, it) => s + it.line_total, 0) * 100) / 100
+        : Math.round(vendorAwards.reduce((s, a) => s + a.awarded_amount, 0) * 100) / 100;
+    const gstAmount = Math.round(subtotal * (gstPercent / 100) * 100) / 100;
+    const totalAmount = Math.round((subtotal + gstAmount) * 100) / 100;
+
+    state.purchase_orders.push({
+      id: poId,
+      org_id: oid,
+      project_id: projectId,
+      project_name: proj.name,
+      project_location: proj.location,
+      rfq_id: payload.rfq_id,
+      rfq_code: rfqCode,
+      po_number: poNumber,
+      vendor_id: vendorId,
+      vendor_name: vendor?.name || 'Selected Vendor',
+      vendor_email: vendor?.email || '',
+      vendor_company: vendor?.company || '',
+      subtotal,
+      gst_percent: gstPercent,
+      gst_amount: gstAmount,
+      total_amount: totalAmount,
+      status: 'issued',
+      notes: `Auto-issued from ${payload.mode} award on ${rfqCode}`,
+      issued_at: selectedAt,
+      acknowledged_at: '',
+      vendor_note: '',
+      items: poItems,
+    });
+
+    state.notifications.unshift({
+      id: uid('ntf'),
+      org_id: oid,
+      recipient_user_id: vendorId,
+      recipient_role: 'Vendor',
+      category: 'po_issued',
+      title: `Purchase Order ${poNumber} Issued`,
+      message: `${proj.name} awarded ${poNumber} (Rs.${Math.round(totalAmount).toLocaleString('en-IN')} incl. GST) for ${rfqCode}. Open My Purchase Orders to download & acknowledge.`,
+      target_tab: 'vendor_portal',
+      link_ref: poId,
+      is_read: false,
+      created_at: selectedAt,
+    });
+    state.notifications.unshift({
+      id: uid('ntf'),
+      org_id: oid,
+      recipient_user_id: '',
+      recipient_role: 'Purchase',
+      category: 'po_dispatched',
+      title: `${poNumber} Sent to ${vendor?.name || 'Vendor'}`,
+      message: `Issued ${poNumber} for ${proj.name} (${rfqCode}) totaling Rs.${Math.round(totalAmount).toLocaleString('en-IN')} incl. GST.`,
+      target_tab: 'rfqs',
+      link_ref: poId,
+      is_read: false,
+      created_at: selectedAt,
+    });
+  }
+
   if (rfq) rfq.status = 'awarded';
-  proj.status = 'Vendor Selected (PO Outside Scope)';
-  addAudit(state, oid, 'Purchase', 'vendor_selected', `Confirmed ${payload.mode} selection for ${rfq?.rfq_code || payload.rfq_id}.`);
+  proj.status = 'Purchase Order Issued';
+  addAudit(state, oid, 'Purchase', 'vendor_selected', `Confirmed ${payload.mode} selection & issued ${byVendor.size} PO(s) for ${rfqCode}.`);
   saveState(state);
   return buildBundle(state, projectId);
+}
+
+export function localGetPurchaseOrders(
+  orgId = 'org-meridian',
+  vendorId?: string,
+  projectId?: string,
+): PurchaseOrder[] {
+  const state = loadState();
+  return (state.purchase_orders || [])
+    .filter((po) => po.org_id === orgId && (!vendorId || po.vendor_id === vendorId) && (!projectId || po.project_id === projectId))
+    .map((po) => {
+      const proj = state.projects.find((p) => p.id === po.project_id);
+      return {
+        ...po,
+        project_name: po.project_name || proj?.name || 'Interior Project',
+        project_location: po.project_location || proj?.location || '',
+      };
+    })
+    .slice()
+    .reverse();
+}
+
+export function localDownloadPoExcel(poId: string): void {
+  const state = loadState();
+  const po = (state.purchase_orders || []).find((p) => p.id === poId);
+  if (!po) throw new Error('Purchase Order not found.');
+  const org = state.organizations.find((o) => o.id === po.org_id);
+  const proj = state.projects.find((p) => p.id === po.project_id);
+  const rows: unknown[][] = [
+    [`OFFICIAL PURCHASE ORDER · ${po.po_number}`],
+    ['Issued By', org?.name || 'Atelier Studio', '', 'PO Number', po.po_number],
+    ['Project & Site', `${proj?.name || po.project_name || ''} · ${proj?.location || po.project_location || ''}`, '', 'RFQ Reference', po.rfq_code],
+    ['Awarded Vendor', `${po.vendor_name} (${po.vendor_company || ''})`, '', 'Issued Date', po.issued_at.slice(0, 10)],
+    ['Vendor Email', po.vendor_email || '', '', 'PO Status', po.status === 'acknowledged' ? 'Vendor Acknowledged' : 'Issued to Vendor'],
+    [],
+    ['#', 'Item Code', 'Item Description', 'Specification', 'Qty', 'Unit', 'Awarded Rate (INR)', 'Lead Time (Days)', 'Line Total (INR)'],
+    ...po.items.map((it, idx) => [
+      idx + 1,
+      it.item_code,
+      it.description,
+      it.specification,
+      it.quantity,
+      it.unit,
+      it.unit_rate,
+      it.lead_time_days,
+      it.line_total,
+    ]),
+    ['', '', '', '', '', '', '', 'Subtotal', po.subtotal],
+    ['', '', '', '', '', '', '', `GST (${po.gst_percent}%)`, po.gst_amount],
+    ['', '', '', '', '', '', '', 'GRAND TOTAL (INR)', po.total_amount],
+  ];
+  const wb = XLSX.utils.book_new();
+  const ws = XLSX.utils.aoa_to_sheet(rows);
+  ws['!cols'] = [{ wch: 6 }, { wch: 12 }, { wch: 34 }, { wch: 36 }, { wch: 10 }, { wch: 10 }, { wch: 18 }, { wch: 16 }, { wch: 20 }];
+  XLSX.utils.book_append_sheet(wb, ws, 'Purchase_Order');
+  const buf = XLSX.write(wb, { type: 'array', bookType: 'xlsx' });
+  const blob = new Blob([buf], {
+    type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  });
+  triggerBlobDownload(blob, `${po.po_number}.xlsx`);
+}
+
+export function localAcknowledgePo(poId: string, vendorId: string, note = ''): PurchaseOrder {
+  const state = loadState();
+  const po = (state.purchase_orders || []).find((p) => p.id === poId);
+  if (!po) throw new Error('Purchase Order not found.');
+  if (vendorId && po.vendor_id !== vendorId) {
+    throw new Error('Only the awarded vendor can acknowledge this PO.');
+  }
+  const ackAt = nowIso();
+  const cleanNote = note.trim() || 'Order accepted & delivery schedule confirmed.';
+  po.status = 'acknowledged';
+  po.acknowledged_at = ackAt;
+  po.vendor_note = cleanNote;
+  if (!state.notifications) state.notifications = [];
+  state.notifications.unshift({
+    id: uid('ntf'),
+    org_id: po.org_id,
+    recipient_user_id: '',
+    recipient_role: 'Purchase',
+    category: 'po_acknowledged',
+    title: `${po.po_number} Acknowledged by ${po.vendor_name}`,
+    message: `${po.vendor_name} acknowledged ${po.po_number} (${po.rfq_code}): ${cleanNote}`,
+    target_tab: 'rfqs',
+    link_ref: po.id,
+    is_read: false,
+    created_at: ackAt,
+  });
+  addAudit(state, po.org_id, po.vendor_name, 'po_acknowledged', `Acknowledged ${po.po_number}: ${cleanNote}`);
+  saveState(state);
+  return { ...po };
+}
+
+export function localGetNotifications(orgId = 'org-meridian', userId = '', role = ''): AppNotification[] {
+  const state = loadState();
+  return (state.notifications || [])
+    .filter((n) => {
+      if (n.org_id !== orgId) return false;
+      if (role === 'Vendor') return n.recipient_user_id === userId;
+      if (role === 'Admin') return n.recipient_user_id === userId || (n.recipient_user_id === '' && n.recipient_role !== 'Vendor');
+      return n.recipient_user_id === userId || (n.recipient_user_id === '' && (n.recipient_role === '' || n.recipient_role === role));
+    })
+    .slice(0, 40);
+}
+
+export function localMarkNotificationRead(notifId: string): { ok: boolean } {
+  const state = loadState();
+  const found = (state.notifications || []).find((n) => n.id === notifId);
+  if (found) {
+    found.is_read = true;
+    saveState(state);
+  }
+  return { ok: true };
+}
+
+export function localMarkAllNotificationsRead(orgId = 'org-meridian', userId = '', role = ''): { ok: boolean } {
+  const state = loadState();
+  (state.notifications || []).forEach((n) => {
+    if (n.org_id !== orgId) return;
+    const match =
+      role === 'Vendor'
+        ? n.recipient_user_id === userId
+        : role === 'Admin'
+          ? n.recipient_user_id === userId || (n.recipient_user_id === '' && n.recipient_role !== 'Vendor')
+          : n.recipient_user_id === userId || (n.recipient_user_id === '' && (n.recipient_role === '' || n.recipient_role === role));
+    if (match) n.is_read = true;
+  });
+  saveState(state);
+  return { ok: true };
 }
 
 export function localFetchPriceHistory(orgId: string, q = ''): PriceHistoryEntry[] {
