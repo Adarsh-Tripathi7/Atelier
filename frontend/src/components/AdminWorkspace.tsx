@@ -8,8 +8,10 @@ import {
   FileSpreadsheet,
   FolderPlus,
   MapPin,
+  Plus,
   Sparkles,
   UserPlus,
+  X,
 } from 'lucide-react';
 import type { BoqRoute, Project, ProjectBundle, User, UserRole, WorkspaceTab } from '../types';
 
@@ -42,6 +44,7 @@ const ROLES: UserRole[] = [
   'Design & Techno-Commercial',
   'Purchase',
   'Vendor',
+  'Client',
 ];
 
 export function AdminWorkspace({
@@ -53,6 +56,7 @@ export function AdminWorkspace({
   onCreateUser,
   onLaunchBoqRoute,
 }: AdminWorkspaceProps) {
+  const [showProjectModal, setShowProjectModal] = useState(false);
   const [projName, setProjName] = useState('');
   const [client, setClient] = useState('');
   const [location, setLocation] = useState('');
@@ -60,6 +64,7 @@ export function AdminWorkspace({
   const [boqRoute, setBoqRoute] = useState<BoqRoute>('excel');
   const [creatingProj, setCreatingProj] = useState(false);
 
+  const [showUserModal, setShowUserModal] = useState(false);
   const [userName, setUserName] = useState('');
   const [userEmail, setUserEmail] = useState('');
   const [userRole, setUserRole] = useState<UserRole>('Design & Techno-Commercial');
@@ -91,6 +96,7 @@ export function AdminWorkspace({
       setProjName('');
       setClient('');
       setLocation('');
+      setShowProjectModal(false);
       showToast('Project created and set active.');
     } catch (err) {
       showToast((err as Error).message, 'err');
@@ -114,7 +120,8 @@ export function AdminWorkspace({
       setUserName('');
       setUserEmail('');
       setUserSpecialty('');
-      showToast(`Onboarded ${userName} (${userRole}).`);
+      setShowUserModal(false);
+      showToast(`Added ${userName} (${userRole}).`);
     } catch (err) {
       showToast((err as Error).message, 'err');
     } finally {
@@ -127,366 +134,439 @@ export function AdminWorkspace({
 
   return (
     <div className="space-y-12 pb-16">
-      {/* Section Header */}
+      {/* Clean Header */}
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e5e5e5] pb-5">
         <div>
           <div className="text-[13px] font-medium text-[#5e5d59]">
-            Admin workspace
+            Workspace Administration
           </div>
           <h1 className="mt-0.5 text-[30px] font-semibold tracking-[-0.025em] text-[#141413]">
-            Team Onboarding, Projects & BOQ Route
+            Projects, Team & Vendors
           </h1>
           <p className="mt-1 text-[15px] text-[#5e5d59]">
-            Add internal estimators, buyers, or vendors; create a project container; and select how the BOQ enters the system.
+            Switch active client projects, add team members or trade vendors, and start BOQ intake.
           </p>
         </div>
 
-        {toast && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-medium ${
-              toast.type === 'err'
-                ? 'border border-[#c13515]/30 bg-[#fef2f2] text-[#c13515]'
-                : 'bg-[#141413] text-[#ffffff]'
-            }`}
-          >
-            <Check className={`h-3.5 w-3.5 ${toast.type === 'err' ? 'text-[#c13515]' : 'text-[#34d399]'}`} />
-            {toast.msg}
-          </motion.div>
-        )}
-      </div>
-
-      {/* Step 2: Create & Switch Projects + Decision Diamond: BOQ Route */}
-      <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">
-        <div className="space-y-5 lg:col-span-7">
-          <div className="flex items-center justify-between">
-            <h2 className="text-[19px] font-semibold text-[#141413]">
-              Projects <span className="font-mono-index ml-1 text-[12px] font-normal text-[#87867f]">({projects.length})</span>
-            </h2>
-            <span className="text-[13px] text-[#5e5d59]">Holds BOQ, RFQs, quotes & selection</span>
-          </div>
-
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-            {projects.map((p) => {
-              const isActive = activeBundle?.project.id === p.id;
-              return (
-                <button
-                  key={p.id}
-                  onClick={() => onSelectProject(p.id)}
-                  className={`pressable rounded-2xl border p-5 text-left transition-all ${
-                    isActive
-                      ? 'border-[#141413] bg-white surface-float'
-                      : 'border-[#e5e5e5] bg-[#f7f7f7] hover:border-[#c2c0b6] hover:bg-white'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-2">
-                    <span className="rounded-full bg-[#f0f0f0] px-2.5 py-0.5 text-[11px] font-medium text-[#30302e]">
-                      {p.status}
-                    </span>
-                    {isActive && (
-                      <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#ff385c]">
-                        <span className="h-1.5 w-1.5 rounded-full bg-[#ff385c]" />
-                        Active
-                      </span>
-                    )}
-                  </div>
-                  <h3 className="mt-3 text-[16px] font-semibold leading-snug text-[#141413]">
-                    {p.name}
-                  </h3>
-                  <div className="mt-2 space-y-1 text-[13px] text-[#5e5d59]">
-                    <div className="flex items-center gap-1.5">
-                      <Building2 className="h-3.5 w-3.5 text-[#87867f]" />
-                      {p.client}
-                    </div>
-                    <div className="flex items-center gap-1.5">
-                      <MapPin className="h-3.5 w-3.5 text-[#87867f]" />
-                      {p.location} · {p.area_sqft.toLocaleString('en-IN')} sq.ft
-                    </div>
-                  </div>
-                </button>
-              );
-            })}
-          </div>
-
-          {/* Decision Diamond: BOQ Route Selector */}
-          <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6">
-            <div className="flex items-center gap-2">
-              <span className="inline-block h-2.5 w-2.5 rotate-45 rounded-[2px] border border-[#a15c07] bg-[#fde68a]" />
-              <span className="text-[12px] font-semibold text-[#7c4606]">
-                Decision · BOQ route
-              </span>
-            </div>
-            <h3 className="mt-2 text-[17px] font-semibold text-[#141413]">
-              Launch BOQ intake for {activeBundle?.project.name || 'active project'}
-            </h3>
-            <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-3">
-              {[
-                {
-                  route: 'copy_paste' as BoqRoute,
-                  icon: ClipboardPaste,
-                  title: 'Copy-paste a package',
-                  desc: 'Fast-track lines straight to RFQ',
-                },
-                {
-                  route: 'excel' as BoqRoute,
-                  icon: FileSpreadsheet,
-                  title: 'Upload Excel BOQ',
-                  desc: 'Template upload + row validation',
-                },
-                {
-                  route: 'ai_upload' as BoqRoute,
-                  icon: Sparkles,
-                  title: 'Create BOQ with AI upload',
-                  desc: 'AI reads file & drafts lines',
-                },
-              ].map((item) => {
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.route}
-                    onClick={() => onLaunchBoqRoute(item.route)}
-                    className="pressable group flex flex-col justify-between rounded-xl border border-[#e5e5e5] bg-white p-4 text-left hover:border-[#141413]"
-                  >
-                    <div>
-                      <Icon className="h-4 w-4 text-[#30302e]" />
-                      <div className="mt-2.5 text-[14px] font-semibold text-[#141413]">
-                        {item.title}
-                      </div>
-                      <div className="mt-1 text-[12px] text-[#5e5d59]">{item.desc}</div>
-                    </div>
-                    <div className="mt-3 inline-flex items-center gap-1 text-[12px] font-medium text-[#0066cc]">
-                      Open route <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
-                    </div>
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        </div>
-
-        {/* Create New Project Form */}
-        <form
-          onSubmit={handleProjectSubmit}
-          className="h-fit rounded-2xl border border-[#e5e5e5] bg-white p-6 lg:col-span-5"
-        >
-          <div className="flex items-center gap-2 text-[17px] font-semibold text-[#141413]">
-            <FolderPlus className="h-4 w-4 text-[#ff385c]" />
-            Create project
-          </div>
-          <p className="mt-1 text-[13px] text-[#5e5d59]">
-            Initialize a new interior fit-out project workspace.
-          </p>
-
-          <div className="mt-5 space-y-4">
-            <div>
-              <label className="block text-[12px] font-medium text-[#5e5d59]">Project name</label>
-              <input
-                required
-                value={projName}
-                onChange={(e) => setProjName(e.target.value)}
-                placeholder="e.g., Verve Executive Lounge — BKC"
-                className="mt-1.5 h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
-              />
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-[12px] font-medium text-[#5e5d59]">Client</label>
-                <input
-                  required
-                  value={client}
-                  onChange={(e) => setClient(e.target.value)}
-                  placeholder="Verve Hospitality"
-                  className="mt-1.5 h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#5e5d59]">Area (sq.ft)</label>
-                <input
-                  type="number"
-                  value={areaSqft}
-                  onChange={(e) => setAreaSqft(e.target.value)}
-                  className="mt-1.5 h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
-                />
-              </div>
-            </div>
-
-            <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-              <div>
-                <label className="block text-[12px] font-medium text-[#5e5d59]">Location</label>
-                <input
-                  value={location}
-                  onChange={(e) => setLocation(e.target.value)}
-                  placeholder="Mumbai, MH"
-                  className="mt-1.5 h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
-                />
-              </div>
-              <div>
-                <label className="block text-[12px] font-medium text-[#5e5d59]">Preferred BOQ route</label>
-                <select
-                  value={boqRoute}
-                  onChange={(e) => setBoqRoute(e.target.value as BoqRoute)}
-                  className="mt-1.5 h-11 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413] focus:bg-white"
-                >
-                  <option value="excel">Upload Excel BOQ</option>
-                  <option value="ai_upload">Create BOQ with AI upload</option>
-                  <option value="copy_paste">Copy-paste a package</option>
-                </select>
-              </div>
-            </div>
-
-            <button
-              type="submit"
-              disabled={creatingProj}
-              className="pressable h-11 w-full rounded-lg bg-[#141413] text-[14px] font-medium text-[#ffffff] hover:bg-[#30302e] disabled:opacity-50"
+        <div className="flex flex-wrap items-center gap-3">
+          {toast && (
+            <motion.div
+              initial={{ opacity: 0, y: -6 }}
+              animate={{ opacity: 1, y: 0 }}
+              className={`inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-[13px] font-medium ${
+                toast.type === 'err'
+                  ? 'border border-[#c13515]/30 bg-[#fef2f2] text-[#c13515]'
+                  : 'bg-[#141413] text-[#ffffff]'
+              }`}
             >
-              {creatingProj ? 'Creating project...' : 'Create Project Workspace'}
-            </button>
-          </div>
-        </form>
+              <Check className={`h-3.5 w-3.5 ${toast.type === 'err' ? 'text-[#c13515]' : 'text-[#34d399]'}`} />
+              {toast.msg}
+            </motion.div>
+          )}
+          <button
+            type="button"
+            onClick={() => setShowUserModal(true)}
+            className="pressable inline-flex h-10 items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-4 text-[13.5px] font-medium text-[#141413] hover:border-[#141413]"
+          >
+            <UserPlus className="h-4 w-4" />
+            Add Member / Vendor
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowProjectModal(true)}
+            className="pressable inline-flex h-10 items-center gap-1.5 rounded-full bg-[#ff385c] px-5 text-[13.5px] font-medium text-white hover:bg-[#e00b41]"
+          >
+            <Plus className="h-4 w-4" />
+            New Project
+          </button>
+        </div>
       </div>
 
-      {/* Step 1: Onboard Team Members & Vendors */}
-      <div className="grid grid-cols-1 gap-8 border-t border-[#e5e5e5] pt-10 lg:grid-cols-12">
-        <div className="lg:col-span-8">
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
-            <div>
-              <h2 className="text-[19px] font-semibold text-[#141413]">
-                Team & Vendor Directory
-              </h2>
-              <p className="text-[13px] text-[#5e5d59]">
-                Users onboarded across all four workflow roles.
-              </p>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {['ALL', ...ROLES].map((r) => (
-                <button
-                  key={r}
-                  onClick={() => setRoleFilter(r)}
-                  className={`pressable rounded-full border px-3 py-1 text-[12px] font-medium ${
-                    roleFilter === r
-                      ? 'border-[#141413] bg-[#141413] text-[#ffffff]'
-                      : 'border-[#e5e5e5] bg-[#f7f7f7] text-[#5e5d59] hover:bg-[#f0f0f0]'
-                  }`}
-                >
-                  {r === 'ALL' ? 'All' : r}
-                </button>
-              ))}
-            </div>
-          </div>
+      {/* Section 1: Client Projects Grid */}
+      <section className="space-y-4">
+        <div className="flex items-center justify-between">
+          <h2 className="text-[19px] font-semibold text-[#141413]">
+            Projects{' '}
+            <span className="font-mono-index ml-1 text-[12px] font-normal text-[#87867f]">
+              ({projects.length})
+            </span>
+          </h2>
+          <span className="text-[13px] text-[#5e5d59]">Select a project to work on its BOQ & RFQs</span>
+        </div>
 
-          <div className="overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white">
-            {filteredUsers.map((u, idx) => (
-              <div
-                key={u.id}
-                className={`flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 ${
-                  idx !== 0 ? 'border-t border-[#e5e5e5]' : ''
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {projects.map((p) => {
+            const isActive = activeBundle?.project.id === p.id;
+            return (
+              <button
+                key={p.id}
+                type="button"
+                onClick={() => void onSelectProject(p.id)}
+                className={`pressable rounded-2xl border p-5 text-left transition-all ${
+                  isActive
+                    ? 'border-[#141413] bg-white surface-float'
+                    : 'border-[#e5e5e5] bg-[#f7f7f7] hover:border-[#c2c0b6] hover:bg-white'
                 }`}
               >
-                <div className="flex items-center gap-3.5">
-                  <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f0f0f0] text-[12px] font-semibold text-[#141413]">
-                    {u.avatar_initials}
+                <div className="flex items-start justify-between gap-2">
+                  <span className="rounded-full bg-[#f0f0f0] px-2.5 py-0.5 text-[11px] font-medium text-[#30302e]">
+                    {p.status}
+                  </span>
+                  {isActive && (
+                    <span className="inline-flex items-center gap-1 text-[11px] font-semibold text-[#ff385c]">
+                      <span className="h-1.5 w-1.5 rounded-full bg-[#ff385c]" />
+                      Active
+                    </span>
+                  )}
+                </div>
+                <h3 className="mt-3 text-[16px] font-semibold leading-snug text-[#141413]">
+                  {p.name}
+                </h3>
+                <div className="mt-2 space-y-1 text-[13px] text-[#5e5d59]">
+                  <div className="flex items-center gap-1.5">
+                    <Building2 className="h-3.5 w-3.5 text-[#87867f]" />
+                    {p.client}
                   </div>
-                  <div>
-                    <div className="text-[14px] font-semibold text-[#141413]">{u.name}</div>
-                    <div className="text-[12px] text-[#5e5d59]">
-                      {u.email} · {u.specialty || u.company}
-                    </div>
+                  <div className="flex items-center gap-1.5">
+                    <MapPin className="h-3.5 w-3.5 text-[#87867f]" />
+                    {p.location} · {p.area_sqft.toLocaleString('en-IN')} sq.ft
                   </div>
                 </div>
-                <span
-                  className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
-                    u.role === 'Vendor'
-                      ? 'bg-[#f0f6fc] text-[#0066cc]'
-                      : 'bg-[#f7f7f7] text-[#30302e]'
-                  }`}
-                >
-                  {u.role}
-                </span>
-              </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Section 2: Quick BOQ Intake Launcher */}
+      <section className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <div className="text-[12px] font-medium text-[#5e5d59]">
+              BOQ Intake Route
+            </div>
+            <h3 className="mt-0.5 text-[18px] font-semibold text-[#141413]">
+              Add items to {activeBundle?.project.name || 'active project'}
+            </h3>
+          </div>
+          <span className="text-[12.5px] text-[#5e5d59]">Choose the format that fits your scope</span>
+        </div>
+        <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+          {[
+            {
+              route: 'copy_paste' as BoqRoute,
+              icon: ClipboardPaste,
+              title: 'Quick Paste List',
+              desc: 'Paste line items directly for a single trade package and send immediately.',
+            },
+            {
+              route: 'excel' as BoqRoute,
+              icon: FileSpreadsheet,
+              title: 'Excel Template Upload',
+              desc: 'Upload your .xlsx BOQ sheet with automatic row error checking and grouping.',
+            },
+            {
+              route: 'ai_upload' as BoqRoute,
+              icon: Sparkles,
+              title: 'Extract from Brief / CSV',
+              desc: 'Turn unstructured room notes or text schedules into structured BOQ rows.',
+            },
+          ].map((item) => {
+            const Icon = item.icon;
+            return (
+              <button
+                key={item.route}
+                type="button"
+                onClick={() => onLaunchBoqRoute(item.route)}
+                className="pressable group flex flex-col justify-between rounded-xl border border-[#e5e5e5] bg-white p-4 text-left hover:border-[#141413]"
+              >
+                <div>
+                  <Icon className="h-4 w-4 text-[#30302e]" />
+                  <div className="mt-2.5 text-[14.5px] font-semibold text-[#141413]">
+                    {item.title}
+                  </div>
+                  <div className="mt-1 text-[12.5px] text-[#5e5d59]">{item.desc}</div>
+                </div>
+                <div className="mt-3 inline-flex items-center gap-1 text-[12.5px] font-medium text-[#0066cc]">
+                  Open <ArrowRight className="h-3 w-3 transition-transform group-hover:translate-x-0.5" />
+                </div>
+              </button>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Section 3: Team & Vendor Directory */}
+      <section className="space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="text-[19px] font-semibold text-[#141413]">
+              Team & Vendor Directory
+            </h2>
+            <p className="text-[13px] text-[#5e5d59]">
+              Studio members and approved trade vendors invited to RFQs.
+            </p>
+          </div>
+          <div className="flex flex-wrap gap-1.5">
+            {['ALL', ...ROLES].map((r) => (
+              <button
+                key={r}
+                type="button"
+                onClick={() => setRoleFilter(r)}
+                className={`pressable rounded-full border px-3 py-1 text-[12px] font-medium ${
+                  roleFilter === r
+                    ? 'border-[#141413] bg-[#141413] text-[#ffffff]'
+                    : 'border-[#e5e5e5] bg-[#f7f7f7] text-[#5e5d59] hover:bg-[#f0f0f0]'
+                }`}
+              >
+                {r === 'ALL' ? 'All' : r}
+              </button>
             ))}
           </div>
         </div>
 
-        <form
-          onSubmit={handleUserSubmit}
-          className="h-fit rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-6 lg:col-span-4"
-        >
-          <div className="flex items-center gap-2 text-[17px] font-semibold text-[#141413]">
-            <UserPlus className="h-4 w-4 text-[#141413]" />
-            Onboard team member
-          </div>
-          <p className="mt-1 text-[13px] text-[#5e5d59]">
-            Add a team member or external vendor with role permissions.
-          </p>
-
-          <div className="mt-5 space-y-3.5">
-            <div>
-              <label className="block text-[12px] font-medium text-[#5e5d59]">Full name / Studio</label>
-              <input
-                required
-                value={userName}
-                onChange={(e) => setUserName(e.target.value)}
-                placeholder="e.g., Kabir Malhotra"
-                className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] font-medium text-[#5e5d59]">Email</label>
-              <input
-                required
-                type="email"
-                value={userEmail}
-                onChange={(e) => setUserEmail(e.target.value)}
-                placeholder="kabir@studio.in"
-                className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] font-medium text-[#5e5d59]">Role</label>
-              <select
-                value={userRole}
-                onChange={(e) => setUserRole(e.target.value as UserRole)}
-                className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
-              >
-                {ROLES.map((r) => (
-                  <option key={r} value={r}>
-                    {r}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[12px] font-medium text-[#5e5d59]">
-                Trade / Specialty
-              </label>
-              <input
-                value={userSpecialty}
-                onChange={(e) => setUserSpecialty(e.target.value)}
-                placeholder="e.g., Custom Millwork / QS"
-                className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
-              />
-            </div>
-            <div>
-              <label className="block text-[12px] font-medium text-[#5e5d59]">Company</label>
-              <input
-                value={userCompany}
-                onChange={(e) => setUserCompany(e.target.value)}
-                className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
-              />
-            </div>
-
-            <button
-              type="submit"
-              disabled={creatingUser}
-              className="pressable mt-1 h-10 w-full rounded-lg bg-[#ff385c] text-[14px] font-medium text-white hover:bg-[#e00b41] disabled:opacity-50"
+        <div className="overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white">
+          {filteredUsers.map((u, idx) => (
+            <div
+              key={u.id}
+              className={`flex flex-wrap items-center justify-between gap-4 px-5 py-3.5 ${
+                idx !== 0 ? 'border-t border-[#e5e5e5]' : ''
+              }`}
             >
-              {creatingUser ? 'Adding...' : 'Add User & Role'}
-            </button>
-          </div>
-        </form>
-      </div>
+              <div className="flex items-center gap-3.5">
+                <div className="flex h-9 w-9 items-center justify-center rounded-full bg-[#f0f0f0] text-[12px] font-semibold text-[#141413]">
+                  {u.avatar_initials}
+                </div>
+                <div>
+                  <div className="text-[14px] font-semibold text-[#141413]">{u.name}</div>
+                  <div className="text-[12px] text-[#5e5d59]">
+                    {u.email} · {u.specialty || u.company}
+                  </div>
+                </div>
+              </div>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
+                  u.role === 'Vendor'
+                    ? 'bg-[#f0f6fc] text-[#0066cc]'
+                    : 'bg-[#f7f7f7] text-[#30302e]'
+                }`}
+              >
+                {u.role}
+              </span>
+            </div>
+          ))}
+        </div>
+      </section>
+
+      {/* Modal: New Project */}
+      {showProjectModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form
+            onSubmit={handleProjectSubmit}
+            className="w-full max-w-lg rounded-2xl border border-[#e5e5e5] bg-white p-6 md:p-7 surface-float"
+          >
+            <div className="flex items-start justify-between border-b border-[#e5e5e5] pb-4">
+              <div>
+                <div className="flex items-center gap-2 text-[18px] font-semibold text-[#141413]">
+                  <FolderPlus className="h-4 w-4 text-[#ff385c]" />
+                  New Project
+                </div>
+                <p className="mt-0.5 text-[13px] text-[#5e5d59]">
+                  Create a dedicated project workspace for BOQs, RFQs, and vendor awards.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowProjectModal(false)}
+                className="rounded-full p-1.5 text-[#5e5d59] hover:bg-[#f0f0f0]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-4">
+              <div>
+                <label className="block text-[12px] font-medium text-[#5e5d59]">Project Name</label>
+                <input
+                  required
+                  value={projName}
+                  onChange={(e) => setProjName(e.target.value)}
+                  placeholder="e.g., Verve Executive Lounge — BKC"
+                  className="mt-1.5 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413]"
+                />
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#5e5d59]">Client Name</label>
+                  <input
+                    required
+                    value={client}
+                    onChange={(e) => setClient(e.target.value)}
+                    placeholder="Verve Hospitality"
+                    className="mt-1.5 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#5e5d59]">Area (sq.ft)</label>
+                  <input
+                    type="number"
+                    value={areaSqft}
+                    onChange={(e) => setAreaSqft(e.target.value)}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413]"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#5e5d59]">Location</label>
+                  <input
+                    value={location}
+                    onChange={(e) => setLocation(e.target.value)}
+                    placeholder="Mumbai, MH"
+                    className="mt-1.5 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3.5 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#5e5d59]">Default BOQ Method</label>
+                  <select
+                    value={boqRoute}
+                    onChange={(e) => setBoqRoute(e.target.value as BoqRoute)}
+                    className="mt-1.5 h-10 w-full rounded-lg border border-[#e5e5e5] bg-[#ffffff] px-3 text-[14px] text-[#141413] outline-none focus:border-2 focus:border-[#141413]"
+                  >
+                    <option value="excel">Excel Template Upload</option>
+                    <option value="ai_upload">Extract from Brief / CSV</option>
+                    <option value="copy_paste">Quick Paste List</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowProjectModal(false)}
+                  className="rounded-full border border-[#e5e5e5] px-4 py-2 text-[13px] font-medium text-[#5e5d59]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingProj}
+                  className="pressable rounded-full bg-[#ff385c] px-5 py-2 text-[13.5px] font-medium text-white hover:bg-[#e00b41] disabled:opacity-50"
+                >
+                  {creatingProj ? 'Creating...' : 'Create Project'}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Add Team Member / Vendor */}
+      {showUserModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <form
+            onSubmit={handleUserSubmit}
+            className="w-full max-w-md rounded-2xl border border-[#e5e5e5] bg-white p-6 surface-float"
+          >
+            <div className="flex items-start justify-between border-b border-[#e5e5e5] pb-4">
+              <div>
+                <div className="flex items-center gap-2 text-[18px] font-semibold text-[#141413]">
+                  <UserPlus className="h-4 w-4 text-[#141413]" />
+                  Add Team Member or Vendor
+                </div>
+                <p className="mt-0.5 text-[13px] text-[#5e5d59]">
+                  Team logins default to password <span className="font-mono-index">atelier2026</span> until reset.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setShowUserModal(false)}
+                className="rounded-full p-1.5 text-[#5e5d59] hover:bg-[#f0f0f0]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-5 space-y-3.5">
+              <div>
+                <label className="block text-[12px] font-medium text-[#5e5d59]">Full Name / Vendor Name</label>
+                <input
+                  required
+                  value={userName}
+                  onChange={(e) => setUserName(e.target.value)}
+                  placeholder="e.g., Kabir Malhotra"
+                  className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#5e5d59]">Email Address</label>
+                <input
+                  required
+                  type="email"
+                  value={userEmail}
+                  onChange={(e) => setUserEmail(e.target.value)}
+                  placeholder="kabir@studio.in"
+                  className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                />
+              </div>
+              <div>
+                <label className="block text-[12px] font-medium text-[#5e5d59]">Role</label>
+                <select
+                  value={userRole}
+                  onChange={(e) => setUserRole(e.target.value as UserRole)}
+                  className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[14px] outline-none focus:border-2 focus:border-[#141413]"
+                >
+                  {ROLES.map((r) => (
+                    <option key={r} value={r}>
+                      {r}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label className="block text-[12px] font-medium text-[#5e5d59]">
+                    Trade / Specialty
+                  </label>
+                  <input
+                    value={userSpecialty}
+                    onChange={(e) => setUserSpecialty(e.target.value)}
+                    placeholder="Millwork / QS"
+                    className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[13.5px] outline-none focus:border-2 focus:border-[#141413]"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[12px] font-medium text-[#5e5d59]">Company</label>
+                  <input
+                    value={userCompany}
+                    onChange={(e) => setUserCompany(e.target.value)}
+                    className="mt-1 h-10 w-full rounded-lg border border-[#e5e5e5] bg-white px-3 text-[13.5px] outline-none focus:border-2 focus:border-[#141413]"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2.5 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowUserModal(false)}
+                  className="rounded-full border border-[#e5e5e5] px-4 py-2 text-[13px] font-medium text-[#5e5d59]"
+                >
+                  Cancel
+                </button>
+                <button
+                  type="submit"
+                  disabled={creatingUser}
+                  className="pressable rounded-full bg-[#141413] px-5 py-2 text-[13.5px] font-medium text-white hover:bg-[#30302e] disabled:opacity-50"
+                >
+                  {creatingUser ? 'Adding...' : 'Save Profile'}
+                </button>
+              </div>
+            </div>
+          </form>
+        </div>
+      )}
     </div>
   );
 }

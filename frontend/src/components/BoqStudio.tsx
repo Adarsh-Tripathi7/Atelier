@@ -283,22 +283,22 @@ export function BoqStudio({
       <div className="flex flex-wrap items-end justify-between gap-4 border-b border-[#e5e5e5] pb-5">
         <div>
           <div className="text-[13px] font-medium text-[#5e5d59]">
-            BOQ input & techno-commercial validation
+            Bill of Quantities & Trade Packages
           </div>
           <h1 className="mt-0.5 text-[30px] font-semibold tracking-[-0.025em] text-[#141413]">
-            BOQ Intake & Packaging Studio
+            BOQ Intake & Validation
           </h1>
           <p className="mt-1 text-[15px] text-[#5e5d59]">
-            Active project: <span className="font-medium text-[#141413]">{project.name}</span> · Choose one of three BOQ routes.
+            Project: <span className="font-medium text-[#141413]">{project.name}</span> · Choose how to enter line items.
           </p>
         </div>
 
         {/* Route Switcher Pills with Framer Motion shared layout */}
         <div className="inline-flex flex-wrap gap-1 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] p-1">
           {[
-            { id: 'copy_paste' as BoqRoute, label: 'Copy-paste a package', icon: ClipboardPaste },
-            { id: 'excel' as BoqRoute, label: 'Upload Excel BOQ', icon: FileSpreadsheet },
-            { id: 'ai_upload' as BoqRoute, label: 'Create BOQ with AI upload', icon: Sparkles },
+            { id: 'copy_paste' as BoqRoute, label: 'Quick Paste', icon: ClipboardPaste },
+            { id: 'excel' as BoqRoute, label: 'Excel Upload', icon: FileSpreadsheet },
+            { id: 'ai_upload' as BoqRoute, label: 'Brief / AI Reader', icon: Sparkles },
           ].map((tab) => {
             const Icon = tab.icon;
             const active = activeRoute === tab.id;
@@ -468,6 +468,7 @@ export function BoqStudio({
                         </td>
                         <td className="py-2.5 px-3">
                           <input
+                            list="atelier-boq-units"
                             value={row.unit}
                             onChange={(e) => {
                               const next = [...cpRows];
@@ -541,14 +542,13 @@ export function BoqStudio({
           >
             <div className="rounded-2xl border border-[#e5e5e5] bg-white p-6 md:p-8 lg:col-span-7">
               <span className="rounded-full bg-[#f0f6fc] px-2.5 py-0.5 text-[11px] font-medium text-[#0066cc]">
-                Structured route · Python openpyxl
+                Structured Excel Intake
               </span>
               <h2 className="mt-2 text-[21px] font-semibold text-[#141413]">
                 Upload Excel BOQ
               </h2>
               <p className="mt-1 text-[14px] text-[#5e5d59]">
-                Upload your <code className="font-mono-index rounded bg-[#f7f7f7] px-1 text-[12px]">.xlsx</code> BOQ template under the active project. The software runs{' '}
-                <strong>Validate rows</strong> on quantity, unit, and package.
+                Upload your <code className="font-mono-index rounded bg-[#f7f7f7] px-1 text-[12px]">.xlsx</code> BOQ sheet. Each row is checked for quantity, unit, and trade package before grouping.
               </p>
 
               <label className="mt-5 flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[#c2c0b6] bg-[#ffffff] px-6 py-10 text-center transition-colors hover:border-[#141413] hover:bg-[#f7f7f7]">
@@ -633,16 +633,16 @@ export function BoqStudio({
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
                 <span className="rounded-full bg-[#f0f6fc] px-2.5 py-0.5 text-[11px] font-medium text-[#0066cc]">
-                  Software automation · AI BOQ reader
+                  AI-Assisted Scope Reader
                 </span>
                 <h2 className="mt-2 text-[21px] font-semibold text-[#141413]">
-                  Create BOQ with AI upload
+                  Extract BOQ from Brief or File
                 </h2>
                 <p className="mt-1 text-[14px] text-[#5e5d59]">
-                  Upload a project specification (<code className="font-mono-index text-[12px]">.txt</code>,{' '}
+                  Upload notes or spreadsheets (<code className="font-mono-index text-[12px]">.txt</code>,{' '}
                   <code className="font-mono-index text-[12px]">.csv</code>,{' '}
                   <code className="font-mono-index text-[12px]">.md</code>,{' '}
-                  <code className="font-mono-index text-[12px]">.xlsx</code>) or paste raw interior notes. AI drafts structured BOQ lines and submits them to <strong>Validate rows</strong>.
+                  <code className="font-mono-index text-[12px]">.xlsx</code>) or paste room specifications to draft validated BOQ lines.
                 </p>
               </div>
               <button
@@ -707,10 +707,10 @@ export function BoqStudio({
           <div className="flex flex-wrap items-center justify-between gap-4 border-b border-[#e5e5e5] pb-5">
             <div>
               <div className="text-[12px] font-medium text-[#5e5d59]">
-                Design & techno-commercial · Validate rows
+                BOQ Validation Review
               </div>
               <h2 className="mt-0.5 text-[21px] font-semibold text-[#141413]">
-                Staged BOQ Validation Gate ({editableRows.length} rows)
+                Staged BOQ Items ({editableRows.length} rows)
               </h2>
             </div>
 
@@ -804,6 +804,7 @@ export function BoqStudio({
                       </td>
                       <td className="py-2.5 px-3">
                         <input
+                          list="atelier-boq-units"
                           value={row.unit}
                           onChange={(e) => {
                             const next = [...editableRows];
@@ -818,6 +819,7 @@ export function BoqStudio({
                       </td>
                       <td className="py-2.5 px-3">
                         <input
+                          list="atelier-boq-packages"
                           value={row.package_name}
                           onChange={(e) => {
                             const next = [...editableRows];
@@ -932,6 +934,27 @@ export function BoqStudio({
           })}
         </div>
       </section>
+
+      <datalist id="atelier-boq-units">
+        <option value="Sq.ft" />
+        <option value="R.ft" />
+        <option value="Nos" />
+        <option value="Set" />
+        <option value="Sq.m" />
+        <option value="Lot" />
+        <option value="Kg" />
+        <option value="Mtr" />
+        <option value="Pair" />
+      </datalist>
+      <datalist id="atelier-boq-packages">
+        {packages.map((p) => (
+          <option key={p.id} value={p.name} />
+        ))}
+        <option value="Architectural Joinery & Millwork" />
+        <option value="Architectural Lighting & Automation" />
+        <option value="Stone, Terrazzo & Wall Cladding" />
+        <option value="Loose Furniture & Soft Furnishings" />
+      </datalist>
     </div>
   );
 }
