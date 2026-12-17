@@ -23,6 +23,7 @@ import {
   submitQuote,
   uploadQuoteExcel,
 } from '../api';
+import { FileDropZone } from './FileDropZone';
 
 interface VendorHubPortalProps {
   orgId: string;
@@ -668,21 +669,24 @@ export function VendorHubPortal({
                       <Download className="h-3.5 w-3.5" />
                       Download RFQ Excel
                     </button>
-                    <label className="pressable inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-3.5 text-[12px] font-medium text-[#141413] hover:border-[#141413]">
-                      <Upload className="h-3.5 w-3.5" />
-                      {excelUploading ? 'Uploading...' : 'Upload Quote Excel'}
-                      <input
-                        type="file"
-                        accept=".xlsx"
-                        className="hidden"
-                        disabled={Boolean(rfqClosedReason) || excelUploading}
-                        onChange={(e) => {
-                          const f = e.target.files?.[0];
-                          if (f) void handleExcelUpload(f);
-                          e.target.value = '';
-                        }}
-                      />
-                    </label>
+                    <FileDropZone
+                      accept=".xlsx"
+                      disabled={Boolean(rfqClosedReason) || excelUploading}
+                      onFileSelected={(f) => void handleExcelUpload(f)}
+                      onInvalidFile={(msg) => setStatusMsg({ type: 'err', text: msg })}
+                      className="pressable inline-flex h-9 cursor-pointer items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-white px-3.5 text-[12px] font-medium text-[#141413] hover:border-[#141413]"
+                    >
+                      {(isDragging) => (
+                        <>
+                          <Upload className="h-3.5 w-3.5" />
+                          {isDragging
+                            ? 'Drop .xlsx here'
+                            : excelUploading
+                              ? 'Uploading...'
+                              : 'Drop or Upload Quote Excel'}
+                        </>
+                      )}
+                    </FileDropZone>
                   </div>
                 </div>
 

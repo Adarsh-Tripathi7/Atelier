@@ -20,6 +20,7 @@ import {
   submitQuote,
   uploadQuoteExcel,
 } from '../api';
+import { FileDropZone } from './FileDropZone';
 
 interface VendorPortalProps {
   bundle: ProjectBundle | null;
@@ -271,24 +272,25 @@ export function VendorPortal({
           )}
         </div>
 
-        <label className="mt-4 flex cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-dashed border-[#c2c0b6] bg-white px-5 py-4 text-[13px] font-medium text-[#141413] transition-colors hover:border-[#141413]">
-          <Upload className="h-4 w-4 text-[#ff385c]" />
-          <span>
-            {excelUploading
-              ? 'Reading RFQ code & rates from Excel...'
-              : 'Drop or select filled vendor RFQ Excel (.xlsx) — auto-captures RFQ code & line rates'}
-          </span>
-          <input
-            type="file"
-            accept=".xlsx"
-            className="hidden"
-            onChange={(e) => {
-              const f = e.target.files?.[0];
-              if (f) void handleExcelAutoCapture(f);
-              e.target.value = '';
-            }}
-          />
-        </label>
+        <FileDropZone
+          accept=".xlsx"
+          disabled={excelUploading}
+          onFileSelected={(f) => void handleExcelAutoCapture(f)}
+          className="mt-4 flex cursor-pointer items-center justify-center gap-2.5 rounded-xl border border-dashed border-[#c2c0b6] bg-white px-5 py-4 text-[13px] font-medium text-[#141413] transition-colors hover:border-[#141413]"
+        >
+          {(isDragging) => (
+            <>
+              <Upload className="h-4 w-4 text-[#ff385c]" />
+              <span>
+                {isDragging
+                  ? 'Drop filled RFQ Excel (.xlsx) to auto-capture'
+                  : excelUploading
+                    ? 'Reading RFQ code & rates from Excel...'
+                    : 'Drag & drop or select filled vendor RFQ Excel (.xlsx) — auto-captures RFQ code & line rates'}
+              </span>
+            </>
+          )}
+        </FileDropZone>
       </div>
 
       <div className="grid grid-cols-1 gap-8 lg:grid-cols-12">

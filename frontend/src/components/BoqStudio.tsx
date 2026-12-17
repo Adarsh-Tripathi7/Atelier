@@ -31,6 +31,7 @@ import {
   uploadAiBoq,
   uploadExcelBoq,
 } from '../api';
+import { FileDropZone } from './FileDropZone';
 
 interface BoqStudioProps {
   bundle: ProjectBundle | null;
@@ -551,24 +552,32 @@ export function BoqStudio({
                 Upload your <code className="font-mono-index rounded bg-[#f7f7f7] px-1 text-[12px]">.xlsx</code> BOQ sheet. Each row is checked for quantity, unit, and trade package before grouping.
               </p>
 
-              <label className="mt-5 flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[#c2c0b6] bg-[#ffffff] px-6 py-10 text-center transition-colors hover:border-[#141413] hover:bg-[#f7f7f7]">
-                <Upload className="h-6 w-6 text-[#5e5d59]" />
-                <span className="mt-3 text-[14px] font-medium text-[#141413]">
-                  {excelFile ? excelFile.name : 'Choose an .xlsx BOQ file'}
-                </span>
-                <span className="mt-1 text-[12px] text-[#87867f]">
-                  Columns: Item Code, Item Description, Specification, Quantity, Unit, Package
-                </span>
-                <input
-                  type="file"
-                  accept=".xlsx"
-                  className="hidden"
-                  onChange={(e) => {
-                    const f = e.target.files?.[0];
-                    if (f) setExcelFile(f);
-                  }}
-                />
-              </label>
+              <FileDropZone
+                accept=".xlsx"
+                disabled={busy}
+                onFileSelected={(f) => {
+                  setExcelFile(f);
+                  setStatusMsg(null);
+                }}
+                onInvalidFile={(msg) => setStatusMsg({ type: 'err', text: msg })}
+                className="mt-5 flex cursor-pointer flex-col items-center justify-center rounded-2xl border border-dashed border-[#c2c0b6] bg-[#ffffff] px-6 py-10 text-center transition-colors hover:border-[#141413] hover:bg-[#f7f7f7]"
+              >
+                {(isDragging) => (
+                  <>
+                    <Upload className={`h-6 w-6 ${isDragging ? 'text-[#ff385c]' : 'text-[#5e5d59]'}`} />
+                    <span className="mt-3 text-[14px] font-medium text-[#141413]">
+                      {isDragging
+                        ? 'Drop your .xlsx BOQ file here'
+                        : excelFile
+                          ? `${excelFile.name} (ready to validate)`
+                          : 'Drag & drop or choose an .xlsx BOQ file'}
+                    </span>
+                    <span className="mt-1 text-[12px] text-[#87867f]">
+                      Columns: Item Code, Item Description, Specification, Quantity, Unit, Package
+                    </span>
+                  </>
+                )}
+              </FileDropZone>
 
               <div className="mt-5 flex flex-wrap items-center justify-between gap-3">
                 <button
@@ -669,22 +678,30 @@ export function BoqStudio({
               </div>
 
               <div className="flex flex-col justify-between lg:col-span-5">
-                <label className="flex h-full min-h-[140px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#c2c0b6] bg-[#ffffff] p-5 text-center hover:border-[#141413] hover:bg-[#f7f7f7]">
-                  <Sparkles className="h-5 w-5 text-[#0066cc]" />
-                  <span className="mt-2 text-[13px] font-medium text-[#141413]">
-                    {aiFile ? aiFile.name : 'Or attach a brief / CSV / Excel file'}
-                  </span>
-                  <span className="mt-1 text-[11px] text-[#87867f]">.txt, .csv, .md, .xlsx</span>
-                  <input
-                    type="file"
-                    accept=".txt,.csv,.md,.xlsx"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) setAiFile(f);
-                    }}
-                  />
-                </label>
+                <FileDropZone
+                  accept=".txt,.csv,.md,.xlsx"
+                  disabled={busy}
+                  onFileSelected={(f) => {
+                    setAiFile(f);
+                    setStatusMsg(null);
+                  }}
+                  onInvalidFile={(msg) => setStatusMsg({ type: 'err', text: msg })}
+                  className="flex h-full min-h-[140px] cursor-pointer flex-col items-center justify-center rounded-xl border border-dashed border-[#c2c0b6] bg-[#ffffff] p-5 text-center transition-colors hover:border-[#141413] hover:bg-[#f7f7f7]"
+                >
+                  {(isDragging) => (
+                    <>
+                      <Sparkles className={`h-5 w-5 ${isDragging ? 'text-[#ff385c]' : 'text-[#0066cc]'}`} />
+                      <span className="mt-2 text-[13px] font-medium text-[#141413]">
+                        {isDragging
+                          ? 'Drop brief or spreadsheet here'
+                          : aiFile
+                            ? aiFile.name
+                            : 'Drag & drop or attach a brief / CSV / Excel file'}
+                      </span>
+                      <span className="mt-1 text-[11px] text-[#87867f]">.txt, .csv, .md, .xlsx</span>
+                    </>
+                  )}
+                </FileDropZone>
 
                 <button
                   type="button"

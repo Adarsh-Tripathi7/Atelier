@@ -216,6 +216,18 @@ export function App() {
   };
 
   useEffect(() => {
+    const preventNav = (e: DragEvent) => {
+      e.preventDefault();
+    };
+    window.addEventListener('dragover', preventNav);
+    window.addEventListener('drop', preventNav);
+    return () => {
+      window.removeEventListener('dragover', preventNav);
+      window.removeEventListener('drop', preventNav);
+    };
+  }, []);
+
+  useEffect(() => {
     notifBootstrappedRef.current = false;
     seenNotifIdsRef.current.clear();
     if (!session) {

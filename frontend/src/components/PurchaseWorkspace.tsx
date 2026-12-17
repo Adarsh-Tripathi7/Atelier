@@ -29,6 +29,7 @@ import {
   selectVendors,
   uploadQuoteExcel,
 } from '../api';
+import { FileDropZone } from './FileDropZone';
 
 interface PurchaseWorkspaceProps {
   bundle: ProjectBundle | null;
@@ -718,20 +719,29 @@ export function PurchaseWorkspace({
                   </div>
                 </div>
 
-                <label className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#c2c0b6] bg-white px-4 py-5 text-[13px] font-medium text-[#141413] hover:border-[#141413]">
-                  <Upload className="h-4 w-4 text-[#ff385c]" />
-                  <span>{uploadingReply ? 'Capturing RFQ code & rates...' : 'Select filled vendor .xlsx reply'}</span>
-                  <input
-                    type="file"
-                    accept=".xlsx"
-                    className="hidden"
-                    onChange={(e) => {
-                      const f = e.target.files?.[0];
-                      if (f) void handleReturnedExcelUpload(f);
-                      e.target.value = '';
-                    }}
-                  />
-                </label>
+                <FileDropZone
+                  accept=".xlsx"
+                  disabled={uploadingReply}
+                  onFileSelected={(f) => void handleReturnedExcelUpload(f)}
+                  onInvalidFile={(msg) => {
+                    setFeedback(msg);
+                    setTimeout(() => setFeedback(null), 4000);
+                  }}
+                  className="mt-3 flex cursor-pointer items-center justify-center gap-2 rounded-xl border border-dashed border-[#c2c0b6] bg-white px-4 py-5 text-[13px] font-medium text-[#141413] transition-colors hover:border-[#141413]"
+                >
+                  {(isDragging) => (
+                    <>
+                      <Upload className="h-4 w-4 text-[#ff385c]" />
+                      <span>
+                        {isDragging
+                          ? 'Drop vendor .xlsx reply to auto-capture'
+                          : uploadingReply
+                            ? 'Capturing RFQ code & rates...'
+                            : 'Drag & drop or select filled vendor .xlsx reply'}
+                      </span>
+                    </>
+                  )}
+                </FileDropZone>
 
                 <div className="mt-3 text-right">
                   <button
