@@ -1708,6 +1708,17 @@ def select_vendors(project_id: str, payload: SelectionCreate) -> Dict[str, Any]:
     rfq_row = conn.execute("SELECT * FROM rfqs WHERE id = ?", (payload.rfq_id,)).fetchone()
     rfq_code = rfq_row["rfq_code"] if rfq_row else payload.rfq_id
 
+    acked_po = conn.execute(
+        "SELECT po_number FROM purchase_orders WHERE rfq_id = ? AND status = 'acknowledged' LIMIT 1",
+        (payload.rfq_id,),
+    ).fetchone()
+    if acked_po:
+        conn.close()
+        raise HTTPException(
+            status_code=400,
+            detail=f"Vendor selection is locked because {acked_po['po_number']} has already been acknowledged by the vendor.",
+        )
+
     conn.execute("DELETE FROM selections WHERE rfq_id = ?", (payload.rfq_id,))
     conn.execute("DELETE FROM purchase_orders WHERE rfq_id = ?", (payload.rfq_id,))
     selected_at = now_iso()

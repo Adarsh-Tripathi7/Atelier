@@ -318,6 +318,7 @@ export function PurchaseWorkspace({
         awards,
       });
       onBundleUpdated(updated);
+      setEditingAward(false);
       const issuedPos = (updated.purchase_orders || []).filter((p) => p.rfq_id === activeRfq.id);
       const poNums = issuedPos.map((p) => p.po_number).join(', ') || 'Purchase Order';
       setFeedback(`Issued ${poNums} to Vendor Portal. You will be notified when the vendor acknowledges.`);
@@ -339,6 +340,14 @@ export function PurchaseWorkspace({
   const activePos = activeRfq
     ? (bundle?.purchase_orders || []).filter((p) => p.rfq_id === activeRfq.id)
     : [];
+  const isRfqAwarded = Boolean(activeRfq && (activeRfq.status === 'awarded' || activePos.length > 0));
+  const hasAcknowledgedPo = activePos.some((p) => p.status === 'acknowledged');
+  const [editingAward, setEditingAward] = useState(false);
+  const awardLocked = isRfqAwarded && !editingAward;
+
+  useEffect(() => {
+    setEditingAward(false);
+  }, [activeRfq?.id]);
 
   return (
     <div className="space-y-10 pb-16">
@@ -811,31 +820,38 @@ export function PurchaseWorkspace({
                   </p>
                 </div>
 
-                {/* Award Mode Toggle */}
-                <div className="inline-flex rounded-full border border-[#e5e5e5] bg-[#f7f7f7] p-1">
-                  <button
-                    onClick={() => setAwardMode('package')}
-                    className={`pressable flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12px] font-medium ${
-                      awardMode === 'package'
-                        ? 'bg-[#141413] text-white'
-                        : 'text-[#5e5d59] hover:text-[#141413]'
-                    }`}
-                  >
-                    <Award className="h-3.5 w-3.5" />
-                    Select per package
-                  </button>
-                  <button
-                    onClick={() => setAwardMode('split_line')}
-                    className={`pressable flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12px] font-medium ${
-                      awardMode === 'split_line'
-                        ? 'bg-[#141413] text-white'
-                        : 'text-[#5e5d59] hover:text-[#141413]'
-                    }`}
-                  >
-                    <Split className="h-3.5 w-3.5" />
-                    Split per line
-                  </button>
-                </div>
+                {/* Award Mode Toggle / Lock Pill */}
+                {awardLocked ? (
+                  <span className="inline-flex items-center gap-1.5 rounded-full bg-[#eef7f2] px-3.5 py-1.5 text-[12px] font-semibold text-[#1b6b46]">
+                    <CheckCircle2 className="h-3.5 w-3.5" />
+                    {hasAcknowledgedPo ? 'PO Acknowledged · Award Finalized' : 'Award Finalized · PO Issued'}
+                  </span>
+                ) : (
+                  <div className="inline-flex rounded-full border border-[#e5e5e5] bg-[#f7f7f7] p-1">
+                    <button
+                      onClick={() => setAwardMode('package')}
+                      className={`pressable flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12px] font-medium ${
+                        awardMode === 'package'
+                          ? 'bg-[#141413] text-white'
+                          : 'text-[#5e5d59] hover:text-[#141413]'
+                      }`}
+                    >
+                      <Award className="h-3.5 w-3.5" />
+                      Select per package
+                    </button>
+                    <button
+                      onClick={() => setAwardMode('split_line')}
+                      className={`pressable flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[12px] font-medium ${
+                        awardMode === 'split_line'
+                          ? 'bg-[#141413] text-white'
+                          : 'text-[#5e5d59] hover:text-[#141413]'
+                      }`}
+                    >
+                      <Split className="h-3.5 w-3.5" />
+                      Split per line
+                    </button>
+                  </div>
+                )}
               </div>
 
               <div className="overflow-hidden rounded-2xl border border-[#e5e5e5] bg-white">
@@ -901,12 +917,14 @@ export function PurchaseWorkspace({
                                 <td
                                   key={q.id}
                                   onClick={() => {
-                                    if (awardMode === 'split_line' && qi) {
+                                    if (!awardLocked && awardMode === 'split_line' && qi) {
                                       setSplitSelections((prev) => ({ ...prev, [item.id]: q.id }));
                                     }
                                   }}
                                   className={`border-l border-[#e5e5e5] p-4 transition-colors ${
-                                    awardMode === 'split_line' ? 'cursor-pointer hover:bg-[#f7f7f7] dark:hover:bg-[#26262a]' : ''
+                                    !awardLocked && awardMode === 'split_line'
+                                      ? 'cursor-pointer hover:bg-[#f7f7f7] dark:hover:bg-[#26262a]'
+                                      : ''
                                   } ${
                                     isPickedInSplit || isPickedInPkg ? 'bg-[#eef7f2]/55' : ''
                                   }`}
@@ -968,21 +986,34 @@ export function PurchaseWorkspace({
                                 {formatCurrency(q.total_amount)}
                               </div>
                               {awardMode === 'package' && (
-                                <button
-                                  type="button"
-                                  onClick={() => setPkgWinnerQuoteId(q.id)}
-                                  className={`pressable mt-2.5 w-full rounded-full py-1.5 text-[12px] font-medium ${
-                                    isSelectedPkg
-                                      ? 'bg-[#1b6b46] text-white'
-                                      : 'border border-[#c2c0b6] bg-white text-[#141413] hover:border-[#141413]'
-                                  }`}
-                                >
-                                  {isSelectedPkg
-                                    ? 'Selected Vendor'
-                                    : isBest
-                                      ? 'Select Best Quote'
-                                      : 'Select Vendor'}
-                                </button>
+                                awardLocked ? (
+                                  activeSelections.some((s) => s.quote_id === q.id || s.vendor_id === q.vendor_id) ? (
+                                    <div className="mt-2.5 inline-flex w-full items-center justify-center gap-1 rounded-full bg-[#eef7f2] py-1.5 text-[12px] font-semibold text-[#1b6b46]">
+                                      <CheckCircle2 className="h-3.5 w-3.5" />
+                                      Awarded Vendor
+                                    </div>
+                                  ) : (
+                                    <div className="mt-2.5 text-center text-[11.5px] text-[#87867f]">
+                                      Not selected
+                                    </div>
+                                  )
+                                ) : (
+                                  <button
+                                    type="button"
+                                    onClick={() => setPkgWinnerQuoteId(q.id)}
+                                    className={`pressable mt-2.5 w-full rounded-full py-1.5 text-[12px] font-medium ${
+                                      isSelectedPkg
+                                        ? 'bg-[#1b6b46] text-white'
+                                        : 'border border-[#c2c0b6] bg-white text-[#141413] hover:border-[#141413]'
+                                    }`}
+                                  >
+                                    {isSelectedPkg
+                                      ? 'Selected Vendor'
+                                      : isBest
+                                        ? 'Select Best Quote'
+                                        : 'Select Vendor'}
+                                  </button>
+                                )
                               )}
                             </td>
                           );
@@ -993,40 +1024,85 @@ export function PurchaseWorkspace({
                 </div>
               </div>
 
-              {/* Select Vendor Bar + Out-of-Scope PO Boundary */}
+              {/* Finalized Award / Select Vendor Bar + Purchase Orders */}
               <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-                <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#e5e5e5] bg-white p-6 lg:col-span-7">
-                  <div>
-                    <div className="text-[12px] font-medium text-[#5e5d59]">
-                      Finalize selection ({awardMode === 'package' ? 'per package' : 'split per line'})
-                    </div>
-                    <div className="tabular-nums mt-1 text-[24px] font-semibold text-[#141413]">
-                      {awardMode === 'package'
-                        ? formatCurrency(
-                            latestQuotes.find((q) => q.id === pkgWinnerQuoteId)?.total_amount,
-                          )
-                        : formatCurrency(splitTotal)}
-                    </div>
-                    {awardMode === 'split_line' && bestOverallQuote && splitTotal < bestOverallQuote.total_amount && (
-                      <div className="mt-1 text-[13px] font-medium text-[#1b6b46]">
-                        Saves {formatCurrency(bestOverallQuote.total_amount - splitTotal)} vs. best single-vendor quote
+                {awardLocked ? (
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#1b6b46]/30 bg-[#eef7f2] p-6 lg:col-span-6">
+                    <div>
+                      <div className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[#1b6b46]">
+                        <CheckCircle2 className="h-4 w-4" />
+                        {hasAcknowledgedPo
+                          ? 'Vendor Acknowledged · Contract Locked'
+                          : 'Vendor Selection Confirmed · PO Issued'}
                       </div>
+                      <div className="tabular-nums mt-1 text-[24px] font-semibold text-[#141413]">
+                        {formatCurrency(
+                          activePos.reduce((s, p) => s + p.subtotal, 0) ||
+                            activeSelections.reduce((s, a) => s + a.awarded_amount, 0),
+                        )}
+                      </div>
+                      <div className="mt-1 text-[12.5px] text-[#5e5d59]">
+                        {hasAcknowledgedPo
+                          ? 'Official Purchase Order has been accepted by the vendor. Rate selection is locked.'
+                          : 'Purchase Order dispatched to vendor portal. Awaiting vendor acknowledgement.'}
+                      </div>
+                    </div>
+
+                    {!hasAcknowledgedPo && (
+                      <button
+                        type="button"
+                        onClick={() => setEditingAward(true)}
+                        className="pressable inline-flex h-9 items-center rounded-full border border-[#c2c0b6] bg-white px-4 text-[12px] font-medium text-[#141413] hover:border-[#141413]"
+                      >
+                        Modify Selection
+                      </button>
                     )}
                   </div>
+                ) : (
+                  <div className="flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#e5e5e5] bg-white p-6 lg:col-span-6">
+                    <div>
+                      <div className="text-[12px] font-medium text-[#5e5d59]">
+                        Finalize selection ({awardMode === 'package' ? 'per package' : 'split per line'})
+                      </div>
+                      <div className="tabular-nums mt-1 text-[24px] font-semibold text-[#141413]">
+                        {awardMode === 'package'
+                          ? formatCurrency(
+                              latestQuotes.find((q) => q.id === pkgWinnerQuoteId)?.total_amount,
+                            )
+                          : formatCurrency(splitTotal)}
+                      </div>
+                      {awardMode === 'split_line' && bestOverallQuote && splitTotal < bestOverallQuote.total_amount && (
+                        <div className="mt-1 text-[13px] font-medium text-[#1b6b46]">
+                          Saves {formatCurrency(bestOverallQuote.total_amount - splitTotal)} vs. best single-vendor quote
+                        </div>
+                      )}
+                    </div>
 
-                  <button
-                    type="button"
-                    disabled={savingAward}
-                    onClick={handleSaveSelection}
-                    className="pressable inline-flex h-11 items-center gap-2 rounded-full bg-[#ff385c] px-6 text-[14px] font-medium text-white hover:bg-[#e00b41] disabled:opacity-50"
-                  >
-                    <Award className="h-4 w-4" />
-                    {savingAward ? 'Saving Selection...' : 'Confirm Vendor Selection'}
-                  </button>
-                </div>
+                    <div className="flex items-center gap-2">
+                      {editingAward && (
+                        <button
+                          type="button"
+                          onClick={() => setEditingAward(false)}
+                          className="pressable inline-flex h-11 items-center rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-4 text-[13px] font-medium text-[#5e5d59]"
+                        >
+                          Cancel
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={savingAward}
+                        onClick={handleSaveSelection}
+                        className="pressable inline-flex h-11 items-center gap-2 rounded-full bg-[#ff385c] px-6 text-[14px] font-medium text-white hover:bg-[#e00b41] disabled:opacity-50"
+                      >
+                        <Award className="h-4 w-4" />
+                        {savingAward ? 'Saving Selection...' : 'Confirm Vendor Selection'}
+                      </button>
+                    </div>
+                  </div>
+                )}
 
                 {/* Issued Purchase Orders & Vendor Status */}
-                <div className="rounded-2xl border border-[#e5e5e5] bg-[#ffffff] p-6 lg:col-span-5">
+                <div className="rounded-2xl border border-[#e5e5e5] bg-[#ffffff] p-6 lg:col-span-6">
                   <div className="flex items-center justify-between">
                     <span className="text-[12px] font-semibold text-[#5e5d59]">
                       Purchase Orders & Vendor Portal

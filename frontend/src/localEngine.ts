@@ -1876,6 +1876,14 @@ export function localSelectVendors(
   const proj = state.projects.find((p) => p.id === projectId)!;
   const oid = proj.org_id || state.organizations[0].id;
   requireActiveAccess(state, oid);
+  const ackedPo = state.purchase_orders.find(
+    (po) => po.rfq_id === payload.rfq_id && po.status === 'acknowledged',
+  );
+  if (ackedPo) {
+    throw new Error(
+      `Vendor selection is locked because ${ackedPo.po_number} has already been acknowledged by the vendor.`,
+    );
+  }
   state.selections = state.selections.filter((s) => s.rfq_id !== payload.rfq_id);
   state.purchase_orders = state.purchase_orders.filter((po) => po.rfq_id !== payload.rfq_id);
   const selectedAt = nowIso();

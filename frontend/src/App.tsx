@@ -192,6 +192,8 @@ export function App() {
   const [vendorPortalSubTab, setVendorPortalSubTab] = useState<'rfqs' | 'pos'>('rfqs');
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const notifBootstrappedRef = useRef(false);
+  const activeProjectIdRef = useRef<string | undefined>(undefined);
+  activeProjectIdRef.current = data?.active_project?.project.id;
 
   const syncNotifications = async (orgId: string, userId: string, role: string, announceNew: boolean) => {
     try {
@@ -209,6 +211,13 @@ export function App() {
         setToastNotif(latest);
         fireDesktopNotification(latest.title, latest.message);
         setTimeout(() => setToastNotif((cur) => (cur?.id === latest.id ? null : cur)), 6500);
+        // Refresh active project bundle so PO status ("Vendor Acknowledged") updates live
+        try {
+          const fresh = await fetchBootstrap(orgId, activeProjectIdRef.current);
+          setData(fresh);
+        } catch {
+          // Ignore refresh race
+        }
       }
     } catch {
       // Ignore transient polling failures
@@ -801,6 +810,7 @@ export function App() {
                     setActiveTab('vendor_portal');
                   } else if (n.target_tab === 'rfqs') {
                     setActiveTab('purchase');
+                    void fetchBootstrap(activeOrg.id, activeProjectIdRef.current).then((fresh) => setData(fresh)).catch(() => {});
                   }
                 }}
               />
@@ -1247,6 +1257,9 @@ export function App() {
               setActiveTab('vendor_portal');
             } else if (toastNotif.target_tab === 'rfqs') {
               setActiveTab('purchase');
+              if (activeOrg) {
+                void fetchBootstrap(activeOrg.id, activeProjectIdRef.current).then((fresh) => setData(fresh)).catch(() => {});
+              }
             }
             setToastNotif(null);
           }}
