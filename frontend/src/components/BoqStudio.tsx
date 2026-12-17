@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import * as XLSX from 'xlsx';
 import { AnimatePresence, motion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -12,6 +13,7 @@ import {
   Plus,
   RefreshCw,
   Sparkles,
+  Table2,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -49,6 +51,15 @@ interface CopyRow {
   specification: string;
   quantity: string;
   unit: string;
+}
+
+interface SheetRow {
+  item_code: string;
+  description: string;
+  specification: string;
+  quantity: string;
+  unit: string;
+  package_name: string;
 }
 
 const SAMPLE_AI_BRIEF = `# Package: Architectural Joinery & Millwork
@@ -96,6 +107,43 @@ export function BoqStudio({
 
   // Route B: Excel state
   const [excelFile, setExcelFile] = useState<File | null>(null);
+
+  // Route B2: In-App Excel-Parity BOQ Spreadsheet state
+  const [showInAppSheet, setShowInAppSheet] = useState(false);
+  const [sheetRows, setSheetRows] = useState<SheetRow[]>([
+    {
+      item_code: 'ST-101',
+      description: 'Italian Statuario Honed Marble Flooring',
+      specification: '20mm slab, epoxy grout & mirror polish',
+      quantity: '920',
+      unit: 'Sq.ft',
+      package_name: 'Stone & Flooring',
+    },
+    {
+      item_code: 'ST-102',
+      description: 'Brushed Brass Floor Transition Strips',
+      specification: '8mm solid brass T-profile inlay',
+      quantity: '160',
+      unit: 'R.ft',
+      package_name: 'Stone & Flooring',
+    },
+    {
+      item_code: 'JN-101',
+      description: 'Custom Fluted Walnut Reception Desk',
+      specification: '4200mm x 850mm curved solid walnut + travertine top',
+      quantity: '1',
+      unit: 'Nos',
+      package_name: 'Reception Joinery',
+    },
+    {
+      item_code: 'LT-101',
+      description: '2700K Recessed Magnetic Track',
+      specification: '48V black anodized, DALI dimmable',
+      quantity: '140',
+      unit: 'R.ft',
+      package_name: 'Architectural Lighting',
+    },
+  ]);
 
   // Route C: AI Upload state
   const [aiFile, setAiFile] = useState<File | null>(null);
@@ -272,6 +320,106 @@ export function BoqStudio({
     }
   };
 
+  const buildSheetWorkbookBytes = (): Uint8Array => {
+    const aoa: unknown[][] = [
+      ['Item Code', 'Item Description', 'Specification', 'Quantity', 'Unit', 'Package'],
+      ...sheetRows
+        .filter(
+          (r) =>
+            r.description.trim() ||
+            r.specification.trim() ||
+            r.quantity.trim() ||
+            r.unit.trim() ||
+            r.package_name.trim(),
+        )
+        .map((r, idx) => [
+          r.item_code.trim() || `BOQ-${idx + 1}`,
+          r.description.trim(),
+          r.specification.trim(),
+          r.quantity.trim() === '' ? '' : Number.isNaN(Number(r.quantity)) ? r.quantity.trim() : Number(r.quantity),
+          r.unit.trim(),
+          r.package_name.trim(),
+        ]),
+    ];
+    const wb = XLSX.utils.book_new();
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [{ wch: 12 }, { wch: 36 }, { wch: 38 }, { wch: 12 }, { wch: 10 }, { wch: 30 }];
+    XLSX.utils.book_append_sheet(wb, ws, 'BOQ');
+    return XLSX.write(wb, { bookType: 'xlsx', type: 'array' }) as Uint8Array;
+  };
+
+  const handleInAppSheetSubmit = async () => {
+    if (!project) return;
+    const nonEmpty = sheetRows.filter(
+      (r) => r.description.trim() || r.quantity.trim() || r.unit.trim() || r.package_name.trim(),
+    );
+    if (!nonEmpty.length) {
+      setStatusMsg({ type: 'err', text: 'Add at least one BOQ row before validating.' });
+      return;
+    }
+    const bytes = buildSheetWorkbookBytes();
+    const safeBuf = bytes.slice().buffer;
+    const xlsxFile = new File([safeBuf], `${project.name.replace(/[^a-zA-Z0-9_-]+/g, '_')}_BOQ.xlsx`, {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    await handleExcelUpload(xlsxFile);
+  };
+
+  const handleDownloadInAppSheet = () => {
+    if (!project) return;
+    const bytes = buildSheetWorkbookBytes();
+    const blob = new Blob([bytes.slice().buffer], {
+      type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `${project.name.replace(/[^a-zA-Z0-9_-]+/g, '_')}_InApp_BOQ.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const handleSheetGridPaste = (e: React.ClipboardEvent<HTMLInputElement>, startIdx: number) => {
+    const raw = e.clipboardData.getData('text/plain');
+    if (!raw || (!raw.includes('\t') && !raw.includes('\n'))) return;
+    const lines = raw
+      .split(/\r?\n/)
+      .map((l) => l.trimEnd())
+      .filter(Boolean);
+    if (!lines.length) return;
+    e.preventDefault();
+    const parsed: SheetRow[] = lines.map((line, i) => {
+      const cols = line.split('\t').map((c) => c.trim());
+      if (cols.length >= 6) {
+        return {
+          item_code: cols[0] || `BOQ-${startIdx + i + 1}`,
+          description: cols[1] || '',
+          specification: cols[2] || '',
+          quantity: cols[3] || '',
+          unit: cols[4] || '',
+          package_name: cols[5] || '',
+        };
+      }
+      return {
+        item_code: `BOQ-${startIdx + i + 1}`,
+        description: cols[0] || '',
+        specification: cols[1] || '',
+        quantity: cols[2] || '',
+        unit: cols[3] || '',
+        package_name: cols[4] || '',
+      };
+    });
+    setSheetRows((prev) => {
+      const next = [...prev];
+      parsed.forEach((row, offset) => {
+        next[startIdx + offset] = row;
+      });
+      return next;
+    });
+  };
+
   if (!project) {
     return (
       <div className="rounded-2xl border border-[#e5e5e5] bg-[#f7f7f7] p-10 text-center text-[#5e5d59]">
@@ -299,16 +447,20 @@ export function BoqStudio({
         {/* Route Switcher Pills with Framer Motion shared layout */}
         <div className="inline-flex flex-wrap gap-1 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] p-1">
           {[
-            { id: 'copy_paste' as BoqRoute, label: 'Quick Paste', icon: ClipboardPaste },
-            { id: 'excel' as BoqRoute, label: 'Excel Upload', icon: FileSpreadsheet },
-            { id: 'ai_upload' as BoqRoute, label: 'Brief / AI Reader', icon: Sparkles },
+            { id: 'copy_paste' as BoqRoute, label: 'Quick Paste', icon: ClipboardPaste, inApp: false },
+            { id: 'excel' as BoqRoute, label: 'Excel Upload', icon: FileSpreadsheet, inApp: false },
+            { id: 'excel' as BoqRoute, label: 'In-App BOQ Sheet', icon: Table2, inApp: true },
+            { id: 'ai_upload' as BoqRoute, label: 'Brief / AI Reader', icon: Sparkles, inApp: false },
           ].map((tab) => {
             const Icon = tab.icon;
-            const active = activeRoute === tab.id;
+            const active = tab.inApp ? showInAppSheet : !showInAppSheet && activeRoute === tab.id;
             return (
               <button
-                key={tab.id}
-                onClick={() => onRouteChange(tab.id)}
+                key={tab.label}
+                onClick={() => {
+                  setShowInAppSheet(tab.inApp);
+                  onRouteChange(tab.id);
+                }}
                 className={`pressable relative flex items-center gap-1.5 rounded-full px-4 py-1.5 text-[13px] font-medium transition-colors ${
                   active ? 'text-[#ffffff] dark:text-[#111112]' : 'text-[#5e5d59] hover:text-[#141413]'
                 }`}
@@ -375,7 +527,7 @@ export function BoqStudio({
 
       {/* Route Panels */}
       <AnimatePresence mode="wait">
-        {activeRoute === 'copy_paste' && (
+        {!showInAppSheet && activeRoute === 'copy_paste' && (
           <motion.div
             key="copy_paste"
             initial={{ opacity: 0, y: 8 }}
@@ -546,7 +698,7 @@ export function BoqStudio({
           </motion.div>
         )}
 
-        {activeRoute === 'excel' && (
+        {!showInAppSheet && activeRoute === 'excel' && (
           <motion.div
             key="excel"
             initial={{ opacity: 0, y: 8 }}
@@ -602,6 +754,14 @@ export function BoqStudio({
                 >
                   {busy ? 'Validating rows...' : 'Upload & Validate Rows'}
                 </button>
+                <button
+                  type="button"
+                  onClick={() => setShowInAppSheet(true)}
+                  className="inline-flex items-center gap-1.5 text-[13px] font-medium text-[#0066cc] hover:underline"
+                >
+                  <Table2 className="h-3.5 w-3.5" />
+                  Or create BOQ directly in app →
+                </button>
               </div>
             </div>
 
@@ -644,7 +804,210 @@ export function BoqStudio({
           </motion.div>
         )}
 
-        {activeRoute === 'ai_upload' && (
+        {showInAppSheet && (
+          <motion.div
+            key="in_app_sheet"
+            initial={{ opacity: 0, y: 8 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.2 }}
+            className="rounded-2xl border border-[#e5e5e5] bg-white p-6 md:p-8"
+          >
+            <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#e5e5e5] pb-4">
+              <div>
+                <span className="rounded-full bg-[#f0f6fc] px-2.5 py-0.5 text-[11px] font-medium text-[#0066cc]">
+                  In-App Spreadsheet · Exact Excel Columns
+                </span>
+                <h2 className="mt-2 text-[21px] font-semibold text-[#141413]">
+                  Create BOQ Directly in App
+                </h2>
+                <p className="mt-1 text-[13.5px] text-[#5e5d59]">
+                  Edit cells inline or press <code className="font-mono-index rounded bg-[#f7f7f7] px-1 text-[11.5px]">Ctrl+V</code> in any cell to paste multi-row blocks straight from Excel. Runs the exact same validation &amp; package grouping as Excel Upload.
+                </p>
+              </div>
+              <div className="flex flex-wrap items-center gap-2">
+                <button
+                  type="button"
+                  onClick={handleDownloadInAppSheet}
+                  className="pressable inline-flex h-9 items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-4 text-[12.5px] font-medium text-[#141413] hover:border-[#141413]"
+                >
+                  <Download className="h-3.5 w-3.5" />
+                  Export .xlsx
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    setSheetRows([
+                      { item_code: 'BOQ-1', description: '', specification: '', quantity: '', unit: 'Nos', package_name: '' },
+                    ])
+                  }
+                  className="pressable inline-flex h-9 items-center rounded-full border border-[#e5e5e5] bg-white px-3.5 text-[12.5px] font-medium text-[#5e5d59] hover:text-[#141413]"
+                >
+                  Clear Sheet
+                </button>
+              </div>
+            </div>
+
+            <div className="mt-5 overflow-x-auto">
+              <table className="w-full min-w-[820px] text-left text-[13px]">
+                <thead>
+                  <tr className="border-b border-[#e5e5e5] bg-[#f7f7f7] text-[11.5px] font-semibold uppercase tracking-wide text-[#5e5d59]">
+                    <th className="px-2.5 py-2.5 w-24">Item Code</th>
+                    <th className="px-2.5 py-2.5">Item Description</th>
+                    <th className="px-2.5 py-2.5">Specification</th>
+                    <th className="px-2.5 py-2.5 w-24">Quantity</th>
+                    <th className="px-2.5 py-2.5 w-28">Unit</th>
+                    <th className="px-2.5 py-2.5 w-52">Package</th>
+                    <th className="px-2 py-2.5 w-10"></th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#e5e5e5]">
+                  {sheetRows.map((row, idx) => {
+                    const hint = findBenchmark(row.description);
+                    return (
+                      <tr key={idx}>
+                        <td className="px-2 py-2">
+                          <input
+                            value={row.item_code}
+                            onPaste={(e) => handleSheetGridPaste(e, idx)}
+                            onChange={(e) => {
+                              const next = [...sheetRows];
+                              next[idx] = { ...next[idx], item_code: e.target.value };
+                              setSheetRows(next);
+                            }}
+                            placeholder={`BOQ-${idx + 1}`}
+                            className="font-mono-index h-9 w-full rounded-md border border-[#e5e5e5] bg-white px-2 text-[12px] outline-none focus:border-[#141413]"
+                          />
+                        </td>
+                        <td className="px-2 py-2">
+                          <input
+                            value={row.description}
+                            onPaste={(e) => handleSheetGridPaste(e, idx)}
+                            onChange={(e) => {
+                              const next = [...sheetRows];
+                              next[idx] = { ...next[idx], description: e.target.value };
+                              setSheetRows(next);
+                            }}
+                            placeholder="e.g. Fluted White Oak Wall Panelling"
+                            className="h-9 w-full rounded-md border border-[#e5e5e5] bg-white px-2.5 text-[13px] outline-none focus:border-[#141413]"
+                          />
+                          {hint && (
+                            <div className="mt-1 inline-flex items-center gap-1 text-[10.5px] font-medium text-[#0066cc]">
+                              <History className="h-3 w-3" />
+                              Hist: {formatCurrency(hint.rate)}/{hint.unit} ({hint.rfq_code})
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-2 py-2">
+                          <input
+                            value={row.specification}
+                            onPaste={(e) => handleSheetGridPaste(e, idx)}
+                            onChange={(e) => {
+                              const next = [...sheetRows];
+                              next[idx] = { ...next[idx], specification: e.target.value };
+                              setSheetRows(next);
+                            }}
+                            placeholder="Dimensions, finish, grade..."
+                            className="h-9 w-full rounded-md border border-[#e5e5e5] bg-white px-2.5 text-[12.5px] text-[#5e5d59] outline-none focus:border-[#141413]"
+                          />
+                        </td>
+                        <td className="px-2 py-2">
+                          <input
+                            value={row.quantity}
+                            onPaste={(e) => handleSheetGridPaste(e, idx)}
+                            onChange={(e) => {
+                              const next = [...sheetRows];
+                              next[idx] = { ...next[idx], quantity: e.target.value };
+                              setSheetRows(next);
+                            }}
+                            placeholder="0"
+                            className="tabular-nums h-9 w-full rounded-md border border-[#e5e5e5] bg-white px-2.5 text-[13px] outline-none focus:border-[#141413]"
+                          />
+                        </td>
+                        <td className="px-2 py-2">
+                          <input
+                            list="atelier-boq-units"
+                            value={row.unit}
+                            onPaste={(e) => handleSheetGridPaste(e, idx)}
+                            onChange={(e) => {
+                              const next = [...sheetRows];
+                              next[idx] = { ...next[idx], unit: e.target.value };
+                              setSheetRows(next);
+                            }}
+                            placeholder="Sq.ft"
+                            className="h-9 w-full rounded-md border border-[#e5e5e5] bg-white px-2 text-[13px] outline-none focus:border-[#141413]"
+                          />
+                        </td>
+                        <td className="px-2 py-2">
+                          <input
+                            list="atelier-boq-packages"
+                            value={row.package_name}
+                            onPaste={(e) => handleSheetGridPaste(e, idx)}
+                            onChange={(e) => {
+                              const next = [...sheetRows];
+                              next[idx] = { ...next[idx], package_name: e.target.value };
+                              setSheetRows(next);
+                            }}
+                            placeholder="Select or type package"
+                            className="h-9 w-full rounded-md border border-[#e5e5e5] bg-white px-2.5 text-[13px] outline-none focus:border-[#141413]"
+                          />
+                        </td>
+                        <td className="px-1 py-2 text-right">
+                          <button
+                            type="button"
+                            onClick={() =>
+                              setSheetRows((prev) =>
+                                prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev,
+                              )
+                            }
+                            className="rounded p-1.5 text-[#87867f] hover:bg-[#f7f7f7] hover:text-[#c13515]"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="mt-5 flex flex-wrap items-center justify-between gap-3 border-t border-[#e5e5e5] pt-4">
+              <button
+                type="button"
+                onClick={() =>
+                  setSheetRows((prev) => [
+                    ...prev,
+                    {
+                      item_code: `BOQ-${prev.length + 1}`,
+                      description: '',
+                      specification: '',
+                      quantity: '',
+                      unit: 'Nos',
+                      package_name: prev[prev.length - 1]?.package_name || '',
+                    },
+                  ])
+                }
+                className="pressable inline-flex items-center gap-1.5 rounded-full border border-[#e5e5e5] bg-[#f7f7f7] px-4 py-2 text-[13px] font-medium text-[#141413] hover:border-[#141413]"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add Row
+              </button>
+
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => void handleInAppSheetSubmit()}
+                className="pressable inline-flex h-10 items-center gap-2 rounded-full bg-[#ff385c] px-6 text-[14px] font-medium text-white hover:bg-[#e00b41] disabled:opacity-50"
+              >
+                <CheckCircle2 className="h-4 w-4" />
+                {busy ? 'Validating BOQ Rows...' : 'Validate & Stage BOQ'}
+              </button>
+            </div>
+          </motion.div>
+        )}
+
+        {!showInAppSheet && activeRoute === 'ai_upload' && (
           <motion.div
             key="ai_upload"
             initial={{ opacity: 0, y: 8 }}
