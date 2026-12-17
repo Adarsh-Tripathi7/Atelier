@@ -192,6 +192,11 @@ export function App() {
   const [toastNotif, setToastNotif] = useState<AppNotification | null>(null);
   const [vendorPortalSubTab, setVendorPortalSubTab] = useState<'rfqs' | 'pos'>('rfqs');
   const [confirmResetOpen, setConfirmResetOpen] = useState(false);
+  const [draftRfqRequest, setDraftRfqRequest] = useState<{
+    packageIds: string[];
+    title?: string;
+    nonce: number;
+  } | null>(null);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const notifBootstrappedRef = useRef(false);
   const activeProjectIdRef = useRef<string | undefined>(undefined);
@@ -1047,12 +1052,18 @@ export function App() {
                   priceHistory={priceHistory}
                   onBundleUpdated={(b) => void handleBundleUpdated(b)}
                   onNavigate={setActiveTab}
+                  onCreateRfqFromPackages={(packageIds, title) => {
+                    setDraftRfqRequest({ packageIds, title, nonce: Date.now() });
+                    setActiveTab('purchase');
+                  }}
                 />
               )}
               {activeTab === 'purchase' && (
                 <PurchaseWorkspace
                   bundle={activeBundle}
                   users={users}
+                  draftRfqRequest={draftRfqRequest}
+                  onClearDraftRfq={() => setDraftRfqRequest(null)}
                   onBundleUpdated={(b) => {
                     void handleBundleUpdated(b);
                     if (activeOrg && session) {

@@ -40,6 +40,7 @@ interface BoqStudioProps {
   priceHistory: PriceHistoryEntry[];
   onBundleUpdated: (b: ProjectBundle) => void;
   onNavigate: (tab: WorkspaceTab) => void;
+  onCreateRfqFromPackages?: (packageIds: string[], suggestedTitle?: string) => void;
 }
 
 interface CopyRow {
@@ -66,6 +67,7 @@ export function BoqStudio({
   priceHistory,
   onBundleUpdated,
   onNavigate,
+  onCreateRfqFromPackages,
 }: BoqStudioProps) {
   const project = bundle?.project;
   const boqItems = bundle?.boq_items ?? [];
@@ -349,7 +351,19 @@ export function BoqStudio({
             </div>
             {statusMsg.type === 'ok' && packages.length > 0 && (
               <button
-                onClick={() => onNavigate('purchase')}
+                onClick={() => {
+                  const readyIds = packages.filter((p) => p.status === 'ready').map((p) => p.id);
+                  const targetIds = readyIds.length ? readyIds : packages.map((p) => p.id);
+                  if (onCreateRfqFromPackages) {
+                    const firstPkg = packages.find((p) => targetIds.includes(p.id));
+                    onCreateRfqFromPackages(
+                      targetIds,
+                      targetIds.length === 1 && firstPkg ? `${firstPkg.name} — RFQ` : `${project.name} — Package RFQ`,
+                    );
+                  } else {
+                    onNavigate('purchase');
+                  }
+                }}
                 className="pressable inline-flex shrink-0 items-center gap-1 rounded-full bg-[#141413] px-3.5 py-1 text-[12px] font-medium text-white"
               >
                 Go to Create RFQ <ArrowRight className="h-3 w-3" />
@@ -884,7 +898,19 @@ export function BoqStudio({
           </div>
           {packages.length > 0 && (
             <button
-              onClick={() => onNavigate('purchase')}
+              onClick={() => {
+                const readyIds = packages.filter((p) => p.status === 'ready').map((p) => p.id);
+                const targetIds = readyIds.length ? readyIds : packages.map((p) => p.id);
+                if (onCreateRfqFromPackages) {
+                  const firstPkg = packages.find((p) => targetIds.includes(p.id));
+                  onCreateRfqFromPackages(
+                    targetIds,
+                    targetIds.length === 1 && firstPkg ? `${firstPkg.name} — RFQ` : `${project.name} — Package RFQ`,
+                  );
+                } else {
+                  onNavigate('purchase');
+                }
+              }}
               className="pressable inline-flex items-center gap-1.5 rounded-full bg-[#141413] px-4 py-2 text-[13px] font-medium text-[#ffffff]"
             >
               Issue RFQ in Purchase Workspace <ArrowRight className="h-3.5 w-3.5" />
@@ -907,17 +933,32 @@ export function BoqStudio({
                     </span>
                     <h3 className="mt-0.5 text-[17px] font-semibold text-[#141413]">{pkg.name}</h3>
                   </div>
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${
-                      pkg.status === 'awarded'
-                        ? 'bg-[#eef7f2] text-[#1b6b46]'
-                        : pkg.status === 'rfq_issued'
-                          ? 'bg-[#f0f6fc] text-[#0066cc]'
-                          : 'bg-white text-[#30302e]'
-                    }`}
-                  >
-                    {pkg.status.replace('_', ' ')}
-                  </span>
+                  <div className="flex flex-wrap items-center justify-end gap-2">
+                    <span
+                      className={`rounded-full px-2.5 py-0.5 text-[11px] font-medium capitalize ${
+                        pkg.status === 'awarded'
+                          ? 'bg-[#eef7f2] text-[#1b6b46]'
+                          : pkg.status === 'rfq_issued'
+                            ? 'bg-[#f0f6fc] text-[#0066cc]'
+                            : 'bg-white text-[#30302e]'
+                      }`}
+                    >
+                      {pkg.status.replace('_', ' ')}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (onCreateRfqFromPackages) {
+                          onCreateRfqFromPackages([pkg.id], `${pkg.name} — RFQ`);
+                        } else {
+                          onNavigate('purchase');
+                        }
+                      }}
+                      className="pressable inline-flex items-center gap-1 rounded-full bg-[#ff385c] px-3 py-1 text-[11.5px] font-medium text-white hover:bg-[#e00b41]"
+                    >
+                      Create RFQ <ArrowRight className="h-3 w-3" />
+                    </button>
+                  </div>
                 </div>
 
                 <div className="mt-3 divide-y divide-[#e5e5e5]">

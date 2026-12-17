@@ -35,6 +35,8 @@ import { ConfirmDialog } from './ConfirmDialog';
 interface PurchaseWorkspaceProps {
   bundle: ProjectBundle | null;
   users: User[];
+  draftRfqRequest?: { packageIds: string[]; title?: string; nonce: number } | null;
+  onClearDraftRfq?: () => void;
   onBundleUpdated: (b: ProjectBundle) => void;
   onNavigate: (tab: WorkspaceTab) => void;
   onPoIssued?: () => void;
@@ -60,6 +62,8 @@ function ChannelBadge({ channel }: { channel: string }) {
 export function PurchaseWorkspace({
   bundle,
   users,
+  draftRfqRequest,
+  onClearDraftRfq,
   onBundleUpdated,
   onPoIssued,
 }: PurchaseWorkspaceProps) {
@@ -101,6 +105,24 @@ export function PurchaseWorkspace({
   const [replyChannel, setReplyChannel] = useState<QuoteChannel>('WhatsApp');
   const [uploadingReply, setUploadingReply] = useState(false);
   const [pendingConfirm, setPendingConfirm] = useState<'award' | 'modify' | 'issue_rfq' | null>(null);
+  const [editingAward, setEditingAward] = useState(false);
+
+  useEffect(() => {
+    setEditingAward(false);
+  }, [activeRfq?.id]);
+
+  useEffect(() => {
+    if (!draftRfqRequest) return;
+    setShowCreateRfq(true);
+    if (draftRfqRequest.packageIds.length) {
+      setSelectedPkgIds(draftRfqRequest.packageIds);
+    }
+    if (draftRfqRequest.title) {
+      setRfqTitle(draftRfqRequest.title);
+    }
+    onClearDraftRfq?.();
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }, [draftRfqRequest?.nonce]);
 
   // Latest quotes per vendor for activeRfq
   const latestQuotes: Quote[] = useMemo(() => {
@@ -247,10 +269,14 @@ export function PurchaseWorkspace({
 
   const handleCreateRfq = async () => {
     if (!project || !selectedPkgIds.length || !selectedVendorIds.length) return;
+    const firstPkg = packages.find((p) => selectedPkgIds.includes(p.id));
+    const finalTitle =
+      rfqTitle.trim() ||
+      (selectedPkgIds.length === 1 && firstPkg ? `${firstPkg.name} — RFQ` : `${project.name} — Package RFQ`);
     setCreatingRfq(true);
     try {
       const updated = await createRfq(project.id, {
-        title: rfqTitle || `${project.name} — Package RFQ`,
+        title: finalTitle,
         package_ids: selectedPkgIds,
         vendor_ids: selectedVendorIds,
         due_date: dueDate,
@@ -345,12 +371,7 @@ export function PurchaseWorkspace({
     : [];
   const isRfqAwarded = Boolean(activeRfq && (activeRfq.status === 'awarded' || activePos.length > 0));
   const hasAcknowledgedPo = activePos.some((p) => p.status === 'acknowledged');
-  const [editingAward, setEditingAward] = useState(false);
   const awardLocked = isRfqAwarded && !editingAward;
-
-  useEffect(() => {
-    setEditingAward(false);
-  }, [activeRfq?.id]);
 
   return (
     <div className="space-y-10 pb-16">
@@ -416,7 +437,6 @@ export function PurchaseWorkspace({
               <div>
                 <label className="block text-[12px] font-medium text-[#5e5d59]">RFQ Title</label>
                 <input
-                  required
                   value={rfqTitle}
                   onChange={(e) => setRfqTitle(e.target.value)}
                   placeholder="e.g., Stone & Terrazzo Flooring Package"
@@ -508,11 +528,23 @@ export function PurchaseWorkspace({
                     </button>
                   );
                 })}
+                {vendors.length === 0 && (
+                  <p className="rounded-xl border border-dashed border-[#e5e5e5] p-3 text-[12px] text-[#87867f]">
+                    No vendors added yet. Add vendors under Studio &amp; Settings first.
+                  </p>
+                )}
               </div>
             </div>
           </div>
 
-          <div className="mt-6 flex justify-end gap-3 border-t border-[#e5e5e5] pt-4">
+          <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-[#e5e5e5] pt-4">
+            <span className="text-[12px] text-[#5e5d59]">
+              {selectedPkgIds.length === 0
+                ? 'Select at least 1 package above'
+                : selectedVendorIds.length === 0
+                  ? 'Invite at least 1 vendor to enable RFQ issuance'
+                  : `${selectedPkgIds.length} package(s) · ${selectedVendorIds.length} vendor(s) selected`}
+            </span>
             <button
               type="submit"
               disabled={creatingRfq || !selectedPkgIds.length || !selectedVendorIds.length}
