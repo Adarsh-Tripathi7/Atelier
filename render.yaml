@@ -12,6 +12,8 @@ services:
       mountPath: /var/data
       sizeGB: 1
     envVars:
+      - key: DATABASE_URL
+        sync: false
       - key: ATELIER_DB_PATH
         value: /var/data/rfq_system.db
       - key: ATELIER_AUTH_SECRET

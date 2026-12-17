@@ -24,6 +24,7 @@ from db import (
     default_permissions_for_role,
     get_conn,
     init_db,
+    is_postgres,
     row_to_dict,
     rows_to_dicts,
 )
@@ -463,7 +464,12 @@ def root_status() -> Dict[str, str]:
 
 @app.get("/api/health")
 def health() -> Dict[str, str]:
-    return {"status": "ok", "engine": "Python FastAPI + Multi-Tenant SaaS + openpyxl"}
+    db_kind = "PostgreSQL" if is_postgres() else "SQLite"
+    return {
+        "status": "ok",
+        "database": db_kind.lower(),
+        "engine": f"Python FastAPI + {db_kind} + Multi-Tenant SaaS + openpyxl",
+    }
 
 
 @app.get("/api/plans")

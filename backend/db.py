@@ -2,12 +2,110 @@ import json
 import os
 import sqlite3
 from pathlib import Path
-from typing import Any, Dict, List
+from typing import Any, Dict, Iterable, List, Optional, Sequence
 
 from auth import hash_password
 
 DB_PATH = Path(os.getenv("ATELIER_DB_PATH") or str(Path(__file__).parent / "rfq_system.db"))
 SCHEMA_VERSION = 5
+
+
+def _get_database_url() -> str:
+    raw = (os.getenv("DATABASE_URL") or os.getenv("ATELIER_DATABASE_URL") or "").strip()
+    if raw.startswith("postgres://"):
+        raw = "postgresql://" + raw[len("postgres://"):]
+    return raw
+
+
+def is_postgres() -> bool:
+    return bool(_get_database_url())
+
+
+def _translate_placeholders(sql: str) -> str:
+    """Convert SQLite '?' bind placeholders to psycopg '%s' outside string literals."""
+    out: List[str] = []
+    in_quote = False
+    i = 0
+    n = len(sql)
+    while i < n:
+        ch = sql[i]
+        if ch == "'":
+            out.append(ch)
+            if in_quote and i + 1 < n and sql[i + 1] == "'":
+                out.append("'")
+                i += 2
+                continue
+            in_quote = not in_quote
+        elif ch == "?" and not in_quote:
+            out.append("%s")
+        else:
+            out.append(ch)
+        i += 1
+    return "".join(out)
+
+
+class CompatRow(dict):
+    """Dict row that also supports integer positional indexing like sqlite3.Row."""
+
+    def __getitem__(self, key: Any) -> Any:
+        if isinstance(key, int):
+            return list(self.values())[key]
+        return super().__getitem__(key)
+
+
+def _norm_params(params: Optional[Sequence[Any]]) -> Optional[tuple]:
+    if not params:
+        return None
+    return tuple(int(p) if isinstance(p, bool) else p for p in params)
+
+
+class PgCursorWrapper:
+    def __init__(self, cur: Any) -> None:
+        self._cur = cur
+
+    def execute(self, sql: str, params: Optional[Sequence[Any]] = None) -> "PgCursorWrapper":
+        pg_sql = _translate_placeholders(sql)
+        norm = _norm_params(params)
+        if norm is not None:
+            self._cur.execute(pg_sql, norm)
+        else:
+            self._cur.execute(pg_sql)
+        return self
+
+    def executemany(self, sql: str, seq_of_params: Iterable[Sequence[Any]]) -> "PgCursorWrapper":
+        pg_sql = _translate_placeholders(sql)
+        norm_seq = [tuple(int(p) if isinstance(p, bool) else p for p in row) for row in seq_of_params]
+        self._cur.executemany(pg_sql, norm_seq)
+        return self
+
+    def fetchone(self) -> Optional[CompatRow]:
+        row = self._cur.fetchone()
+        return CompatRow(row) if row is not None else None
+
+    def fetchall(self) -> List[CompatRow]:
+        return [CompatRow(r) for r in self._cur.fetchall()]
+
+
+class PgConnWrapper:
+    def __init__(self, conn: Any) -> None:
+        self._conn = conn
+
+    def cursor(self) -> PgCursorWrapper:
+        return PgCursorWrapper(self._conn.cursor())
+
+    def execute(self, sql: str, params: Optional[Sequence[Any]] = None) -> PgCursorWrapper:
+        cur = self.cursor()
+        cur.execute(sql, params)
+        return cur
+
+    def commit(self) -> None:
+        self._conn.commit()
+
+    def rollback(self) -> None:
+        self._conn.rollback()
+
+    def close(self) -> None:
+        self._conn.close()
 
 DEFAULT_ROLE_PERMISSIONS: Dict[str, List[str]] = {
     "Admin": ["overview", "boq", "rfqs", "price_history", "manage_team", "billing", "client_portal"],
@@ -22,7 +120,29 @@ def default_permissions_for_role(role: str) -> List[str]:
     return list(DEFAULT_ROLE_PERMISSIONS.get(role, ["overview"]))
 
 
-def get_conn() -> sqlite3.Connection:
+def get_conn() -> Any:
+    db_url = _get_database_url()
+    if db_url:
+        import time
+        import psycopg
+        from psycopg.rows import dict_row
+
+        last_exc: Optional[Exception] = None
+        for attempt in range(3):
+            try:
+                conn = psycopg.connect(
+                    db_url,
+                    row_factory=dict_row,
+                    autocommit=False,
+                    connect_timeout=10,
+                )
+                return PgConnWrapper(conn)
+            except Exception as exc:
+                last_exc = exc
+                if attempt < 2:
+                    time.sleep(1.0)
+        raise last_exc  # type: ignore[misc]
+
     DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
@@ -30,7 +150,267 @@ def get_conn() -> sqlite3.Connection:
     return conn
 
 
+TABLES_DDL: List[str] = [
+    """CREATE TABLE IF NOT EXISTS organizations (
+        id TEXT PRIMARY KEY,
+        name TEXT NOT NULL,
+        slug TEXT UNIQUE NOT NULL,
+        portal_mode TEXT NOT NULL DEFAULT 'multi_client',
+        brand_color TEXT NOT NULL DEFAULT '#ff385c',
+        custom_domain TEXT DEFAULT '',
+        plan_id TEXT NOT NULL DEFAULT 'multi_studio',
+        subscription_status TEXT NOT NULL DEFAULT 'active',
+        access_granted INTEGER NOT NULL DEFAULT 1,
+        current_period_end TEXT DEFAULT '',
+        last_payment_ref TEXT DEFAULT '',
+        ai_boq_used INTEGER NOT NULL DEFAULT 2,
+        billing_provider TEXT DEFAULT 'stripe_test',
+        created_at TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS payments (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        plan_id TEXT NOT NULL,
+        amount_inr INTEGER NOT NULL,
+        amount_usd INTEGER NOT NULL,
+        currency TEXT NOT NULL DEFAULT 'INR',
+        provider TEXT NOT NULL,
+        status TEXT NOT NULL,
+        payment_reference TEXT DEFAULT '',
+        checkout_url TEXT DEFAULT '',
+        notes TEXT DEFAULT '',
+        paid_at TEXT DEFAULT '',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS users (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        email TEXT NOT NULL,
+        password_hash TEXT DEFAULT '',
+        role TEXT NOT NULL,
+        specialty TEXT DEFAULT '',
+        company TEXT DEFAULT '',
+        phone TEXT DEFAULT '',
+        avatar_initials TEXT NOT NULL,
+        permissions_json TEXT NOT NULL DEFAULT '[]',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS projects (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        client TEXT NOT NULL,
+        location TEXT NOT NULL,
+        area_sqft INTEGER DEFAULT 0,
+        boq_route TEXT DEFAULT 'excel',
+        status TEXT NOT NULL,
+        created_by TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS client_portals (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        project_id TEXT NOT NULL,
+        client_name TEXT NOT NULL,
+        portal_slug TEXT UNIQUE NOT NULL,
+        access_token TEXT NOT NULL,
+        show_vendor_names INTEGER NOT NULL DEFAULT 1,
+        show_unit_rates INTEGER NOT NULL DEFAULT 1,
+        allow_client_approval INTEGER NOT NULL DEFAULT 1,
+        client_approved_at TEXT DEFAULT '',
+        client_approval_note TEXT DEFAULT '',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE,
+        FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS packages (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        project_id TEXT NOT NULL,
+        name TEXT NOT NULL,
+        source_route TEXT NOT NULL,
+        status TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS boq_items (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        project_id TEXT NOT NULL,
+        package_id TEXT,
+        source_route TEXT NOT NULL,
+        item_code TEXT NOT NULL,
+        description TEXT NOT NULL,
+        specification TEXT DEFAULT '',
+        quantity REAL,
+        unit TEXT DEFAULT '',
+        package_name TEXT DEFAULT '',
+        validation_status TEXT NOT NULL,
+        validation_error TEXT DEFAULT '',
+        row_number INTEGER DEFAULT 0,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS rfqs (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        project_id TEXT NOT NULL,
+        rfq_code TEXT UNIQUE NOT NULL,
+        title TEXT NOT NULL,
+        package_ids_json TEXT NOT NULL,
+        vendor_ids_json TEXT NOT NULL,
+        due_date TEXT NOT NULL,
+        status TEXT NOT NULL,
+        notes TEXT DEFAULT '',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS quotes (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        rfq_id TEXT NOT NULL,
+        rfq_code TEXT NOT NULL,
+        vendor_id TEXT NOT NULL,
+        version INTEGER NOT NULL,
+        channel TEXT NOT NULL,
+        submitted_at TEXT NOT NULL,
+        notes TEXT DEFAULT '',
+        gst_percent REAL NOT NULL DEFAULT 18.0,
+        freight_amount REAL NOT NULL DEFAULT 0.0,
+        total_amount REAL NOT NULL,
+        is_latest INTEGER NOT NULL DEFAULT 1,
+        FOREIGN KEY (rfq_id) REFERENCES rfqs(id) ON DELETE CASCADE,
+        FOREIGN KEY (vendor_id) REFERENCES users(id)
+    )""",
+    """CREATE TABLE IF NOT EXISTS quote_items (
+        id TEXT PRIMARY KEY,
+        quote_id TEXT NOT NULL,
+        boq_item_id TEXT NOT NULL,
+        unit_rate REAL NOT NULL,
+        amount REAL NOT NULL,
+        lead_time_days INTEGER DEFAULT 14,
+        remarks TEXT DEFAULT '',
+        FOREIGN KEY (quote_id) REFERENCES quotes(id) ON DELETE CASCADE,
+        FOREIGN KEY (boq_item_id) REFERENCES boq_items(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS selections (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        project_id TEXT NOT NULL,
+        rfq_id TEXT NOT NULL,
+        mode TEXT NOT NULL,
+        package_id TEXT,
+        boq_item_id TEXT,
+        vendor_id TEXT NOT NULL,
+        quote_id TEXT NOT NULL,
+        awarded_amount REAL NOT NULL,
+        selected_at TEXT NOT NULL,
+        handoff_status TEXT NOT NULL DEFAULT 'ready_for_external_po',
+        FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+        FOREIGN KEY (rfq_id) REFERENCES rfqs(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS price_history (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        item_name TEXT NOT NULL,
+        normalized_key TEXT NOT NULL,
+        unit TEXT NOT NULL,
+        rate REAL NOT NULL,
+        vendor_name TEXT NOT NULL,
+        project_name TEXT NOT NULL,
+        rfq_code TEXT NOT NULL,
+        package_name TEXT NOT NULL,
+        recorded_at TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS audit_logs (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        actor_name TEXT NOT NULL,
+        action TEXT NOT NULL,
+        details TEXT NOT NULL,
+        created_at TEXT NOT NULL
+    )""",
+    """CREATE TABLE IF NOT EXISTS purchase_orders (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        project_id TEXT NOT NULL,
+        rfq_id TEXT NOT NULL,
+        rfq_code TEXT NOT NULL,
+        po_number TEXT NOT NULL UNIQUE,
+        vendor_id TEXT NOT NULL,
+        vendor_name TEXT NOT NULL,
+        vendor_email TEXT NOT NULL DEFAULT '',
+        vendor_company TEXT NOT NULL DEFAULT '',
+        subtotal REAL NOT NULL,
+        gst_percent REAL NOT NULL DEFAULT 18.0,
+        gst_amount REAL NOT NULL DEFAULT 0.0,
+        total_amount REAL NOT NULL,
+        status TEXT NOT NULL DEFAULT 'issued',
+        notes TEXT NOT NULL DEFAULT '',
+        issued_at TEXT NOT NULL,
+        acknowledged_at TEXT NOT NULL DEFAULT '',
+        vendor_note TEXT NOT NULL DEFAULT '',
+        FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
+        FOREIGN KEY (rfq_id) REFERENCES rfqs(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS purchase_order_items (
+        id TEXT PRIMARY KEY,
+        po_id TEXT NOT NULL,
+        package_id TEXT NOT NULL,
+        boq_item_id TEXT NOT NULL,
+        item_code TEXT NOT NULL,
+        description TEXT NOT NULL,
+        specification TEXT NOT NULL DEFAULT '',
+        quantity REAL NOT NULL,
+        unit TEXT NOT NULL,
+        unit_rate REAL NOT NULL,
+        line_total REAL NOT NULL,
+        lead_time_days INTEGER NOT NULL DEFAULT 14,
+        FOREIGN KEY (po_id) REFERENCES purchase_orders(id) ON DELETE CASCADE
+    )""",
+    """CREATE TABLE IF NOT EXISTS notifications (
+        id TEXT PRIMARY KEY,
+        org_id TEXT NOT NULL,
+        recipient_user_id TEXT NOT NULL DEFAULT '',
+        recipient_role TEXT NOT NULL DEFAULT '',
+        category TEXT NOT NULL DEFAULT 'po_issued',
+        title TEXT NOT NULL,
+        message TEXT NOT NULL,
+        target_tab TEXT NOT NULL DEFAULT '',
+        link_ref TEXT NOT NULL DEFAULT '',
+        is_read INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT NOT NULL
+    )""",
+]
+
+
 def init_db() -> None:
+    if is_postgres():
+        conn = get_conn()
+        cur = conn.cursor()
+        cur.execute(
+            """CREATE TABLE IF NOT EXISTS schema_meta (
+                id INTEGER PRIMARY KEY,
+                version INTEGER NOT NULL
+            )"""
+        )
+        for ddl in TABLES_DDL:
+            cur.execute(ddl)
+        cur.execute(
+            "INSERT INTO schema_meta (id, version) VALUES (1, ?) ON CONFLICT (id) DO UPDATE SET version = EXCLUDED.version",
+            (SCHEMA_VERSION,),
+        )
+        existing = cur.execute("SELECT COUNT(*) FROM organizations").fetchone()[0]
+        if existing == 0:
+            _seed_data(cur)
+        conn.commit()
+        conn.close()
+        return
+
     conn = get_conn()
     ver = conn.execute("PRAGMA user_version").fetchone()[0]
     if ver < SCHEMA_VERSION:
@@ -40,261 +420,9 @@ def init_db() -> None:
         conn = get_conn()
 
     cur = conn.cursor()
-    cur.executescript(
-        f"""
-        PRAGMA user_version = {SCHEMA_VERSION};
-
-        CREATE TABLE IF NOT EXISTS organizations (
-            id TEXT PRIMARY KEY,
-            name TEXT NOT NULL,
-            slug TEXT UNIQUE NOT NULL,
-            portal_mode TEXT NOT NULL DEFAULT 'multi_client',
-            brand_color TEXT NOT NULL DEFAULT '#ff385c',
-            custom_domain TEXT DEFAULT '',
-            plan_id TEXT NOT NULL DEFAULT 'multi_studio',
-            subscription_status TEXT NOT NULL DEFAULT 'active',
-            access_granted INTEGER NOT NULL DEFAULT 1,
-            current_period_end TEXT DEFAULT '',
-            last_payment_ref TEXT DEFAULT '',
-            ai_boq_used INTEGER NOT NULL DEFAULT 2,
-            billing_provider TEXT DEFAULT 'stripe_test',
-            created_at TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS payments (
-            id TEXT PRIMARY KEY,
-            org_id TEXT NOT NULL,
-            plan_id TEXT NOT NULL,
-            amount_inr INTEGER NOT NULL,
-            amount_usd INTEGER NOT NULL,
-            currency TEXT NOT NULL DEFAULT 'INR',
-            provider TEXT NOT NULL,
-            status TEXT NOT NULL,
-            payment_reference TEXT DEFAULT '',
-            checkout_url TEXT DEFAULT '',
-            notes TEXT DEFAULT '',
-            paid_at TEXT DEFAULT '',
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS users (
-            id TEXT PRIMARY KEY,
-            org_id TEXT NOT NULL,
-            name TEXT NOT NULL,
-            email TEXT NOT NULL,
-            password_hash TEXT DEFAULT '',
-            role TEXT NOT NULL,
-            specialty TEXT DEFAULT '',
-            company TEXT DEFAULT '',
-            phone TEXT DEFAULT '',
-            avatar_initials TEXT NOT NULL,
-            permissions_json TEXT NOT NULL DEFAULT '[]',
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS projects (
-            id TEXT PRIMARY KEY,
-            org_id TEXT NOT NULL,
-            name TEXT NOT NULL,
-            client TEXT NOT NULL,
-            location TEXT NOT NULL,
-            area_sqft INTEGER DEFAULT 0,
-            boq_route TEXT DEFAULT 'excel',
-            status TEXT NOT NULL,
-            created_by TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS client_portals (
-            id TEXT PRIMARY KEY,
-            org_id TEXT NOT NULL,
-            project_id TEXT NOT NULL,
-            client_name TEXT NOT NULL,
-            portal_slug TEXT UNIQUE NOT NULL,
-            access_token TEXT NOT NULL,
-            show_vendor_names INTEGER NOT NULL DEFAULT 1,
-            show_unit_rates INTEGER NOT NULL DEFAULT 1,
-            allow_client_approval INTEGER NOT NULL DEFAULT 1,
-            client_approved_at TEXT DEFAULT '',
-            client_approval_note TEXT DEFAULT '',
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (org_id) REFERENCES organizations(id) ON DELETE CASCADE,
-            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS packages (
-            id TEXT PRIMARY KEY,
-            org_id TEXT NOT NULL,
-            project_id TEXT NOT NULL,
-            name TEXT NOT NULL,
-            source_route TEXT NOT NULL,
-            status TEXT NOT NULL,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS boq_items (
-            id TEXT PRIMARY KEY,
-            org_id TEXT NOT NULL,
-            project_id TEXT NOT NULL,
-            package_id TEXT,
-            source_route TEXT NOT NULL,
-            item_code TEXT NOT NULL,
-            description TEXT NOT NULL,
-            specification TEXT DEFAULT '',
-            quantity REAL,
-            unit TEXT DEFAULT '',
-            package_name TEXT DEFAULT '',
-            validation_status TEXT NOT NULL,
-            validation_error TEXT DEFAULT '',
-            row_number INTEGER DEFAULT 0,
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS rfqs (
-            id TEXT PRIMARY KEY,
-            org_id TEXT NOT NULL,
-            project_id TEXT NOT NULL,
-            rfq_code TEXT UNIQUE NOT NULL,
-            title TEXT NOT NULL,
-            package_ids_json TEXT NOT NULL,
-            vendor_ids_json TEXT NOT NULL,
-            due_date TEXT NOT NULL,
-            status TEXT NOT NULL,
-            notes TEXT DEFAULT '',
-            created_at TEXT NOT NULL,
-            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS quotes (
-            id TEXT PRIMARY KEY,
-            org_id TEXT NOT NULL,
-            rfq_id TEXT NOT NULL,
-            rfq_code TEXT NOT NULL,
-            vendor_id TEXT NOT NULL,
-            version INTEGER NOT NULL,
-            channel TEXT NOT NULL,
-            submitted_at TEXT NOT NULL,
-            notes TEXT DEFAULT '',
-            gst_percent REAL NOT NULL DEFAULT 18.0,
-            freight_amount REAL NOT NULL DEFAULT 0.0,
-            total_amount REAL NOT NULL,
-            is_latest INTEGER NOT NULL DEFAULT 1,
-            FOREIGN KEY (rfq_id) REFERENCES rfqs(id) ON DELETE CASCADE,
-            FOREIGN KEY (vendor_id) REFERENCES users(id)
-        );
-
-        CREATE TABLE IF NOT EXISTS quote_items (
-            id TEXT PRIMARY KEY,
-            quote_id TEXT NOT NULL,
-            boq_item_id TEXT NOT NULL,
-            unit_rate REAL NOT NULL,
-            amount REAL NOT NULL,
-            lead_time_days INTEGER DEFAULT 14,
-            remarks TEXT DEFAULT '',
-            FOREIGN KEY (quote_id) REFERENCES quotes(id) ON DELETE CASCADE,
-            FOREIGN KEY (boq_item_id) REFERENCES boq_items(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS selections (
-            id TEXT PRIMARY KEY,
-            org_id TEXT NOT NULL,
-            project_id TEXT NOT NULL,
-            rfq_id TEXT NOT NULL,
-            mode TEXT NOT NULL,
-            package_id TEXT,
-            boq_item_id TEXT,
-            vendor_id TEXT NOT NULL,
-            quote_id TEXT NOT NULL,
-            awarded_amount REAL NOT NULL,
-            selected_at TEXT NOT NULL,
-            handoff_status TEXT NOT NULL DEFAULT 'ready_for_external_po',
-            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
-            FOREIGN KEY (rfq_id) REFERENCES rfqs(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS price_history (
-            id TEXT PRIMARY KEY,
-            org_id TEXT NOT NULL,
-            item_name TEXT NOT NULL,
-            normalized_key TEXT NOT NULL,
-            unit TEXT NOT NULL,
-            rate REAL NOT NULL,
-            vendor_name TEXT NOT NULL,
-            project_name TEXT NOT NULL,
-            rfq_code TEXT NOT NULL,
-            package_name TEXT NOT NULL,
-            recorded_at TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS audit_logs (
-            id TEXT PRIMARY KEY,
-            org_id TEXT NOT NULL,
-            actor_name TEXT NOT NULL,
-            action TEXT NOT NULL,
-            details TEXT NOT NULL,
-            created_at TEXT NOT NULL
-        );
-
-        CREATE TABLE IF NOT EXISTS purchase_orders (
-            id TEXT PRIMARY KEY,
-            org_id TEXT NOT NULL,
-            project_id TEXT NOT NULL,
-            rfq_id TEXT NOT NULL,
-            rfq_code TEXT NOT NULL,
-            po_number TEXT NOT NULL UNIQUE,
-            vendor_id TEXT NOT NULL,
-            vendor_name TEXT NOT NULL,
-            vendor_email TEXT NOT NULL DEFAULT '',
-            vendor_company TEXT NOT NULL DEFAULT '',
-            subtotal REAL NOT NULL,
-            gst_percent REAL NOT NULL DEFAULT 18.0,
-            gst_amount REAL NOT NULL DEFAULT 0.0,
-            total_amount REAL NOT NULL,
-            status TEXT NOT NULL DEFAULT 'issued',
-            notes TEXT NOT NULL DEFAULT '',
-            issued_at TEXT NOT NULL,
-            acknowledged_at TEXT NOT NULL DEFAULT '',
-            vendor_note TEXT NOT NULL DEFAULT '',
-            FOREIGN KEY (project_id) REFERENCES projects(id) ON DELETE CASCADE,
-            FOREIGN KEY (rfq_id) REFERENCES rfqs(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS purchase_order_items (
-            id TEXT PRIMARY KEY,
-            po_id TEXT NOT NULL,
-            package_id TEXT NOT NULL,
-            boq_item_id TEXT NOT NULL,
-            item_code TEXT NOT NULL,
-            description TEXT NOT NULL,
-            specification TEXT NOT NULL DEFAULT '',
-            quantity REAL NOT NULL,
-            unit TEXT NOT NULL,
-            unit_rate REAL NOT NULL,
-            line_total REAL NOT NULL,
-            lead_time_days INTEGER NOT NULL DEFAULT 14,
-            FOREIGN KEY (po_id) REFERENCES purchase_orders(id) ON DELETE CASCADE
-        );
-
-        CREATE TABLE IF NOT EXISTS notifications (
-            id TEXT PRIMARY KEY,
-            org_id TEXT NOT NULL,
-            recipient_user_id TEXT NOT NULL DEFAULT '',
-            recipient_role TEXT NOT NULL DEFAULT '',
-            category TEXT NOT NULL DEFAULT 'po_issued',
-            title TEXT NOT NULL,
-            message TEXT NOT NULL,
-            target_tab TEXT NOT NULL DEFAULT '',
-            link_ref TEXT NOT NULL DEFAULT '',
-            is_read INTEGER NOT NULL DEFAULT 0,
-            created_at TEXT NOT NULL
-        );
-        """
-    )
+    cur.execute(f"PRAGMA user_version = {SCHEMA_VERSION}")
+    for ddl in TABLES_DDL:
+        cur.execute(ddl)
 
     existing = cur.execute("SELECT COUNT(*) FROM organizations").fetchone()[0]
     if existing == 0:
@@ -304,7 +432,7 @@ def init_db() -> None:
     conn.close()
 
 
-def _seed_data(cur: sqlite3.Cursor) -> None:
+def _seed_data(cur: Any) -> None:
     demo_pw = hash_password("atelier2026")
 
     orgs = [
@@ -482,9 +610,9 @@ def decode_user_dict(d: Dict[str, Any]) -> Dict[str, Any]:
     return d
 
 
-def row_to_dict(row: sqlite3.Row) -> Dict[str, Any]:
+def row_to_dict(row: Any) -> Dict[str, Any]:
     return dict(row)
 
 
-def rows_to_dicts(rows: List[sqlite3.Row]) -> List[Dict[str, Any]]:
+def rows_to_dicts(rows: Sequence[Any]) -> List[Dict[str, Any]]:
     return [dict(r) for r in rows]
