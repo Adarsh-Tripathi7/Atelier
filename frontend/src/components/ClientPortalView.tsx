@@ -9,6 +9,7 @@ import {
 } from 'lucide-react';
 import type { ClientPortal, Organization, ProjectBundle } from '../types';
 import { approveClientPortal, approveIsolatedClientPortal, formatCurrency, formatShortDate } from '../api';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface ClientPortalViewProps {
   org: Organization;
@@ -32,6 +33,7 @@ export function ClientPortalView({
   const [note, setNote] = useState('');
   const [approving, setApproving] = useState(false);
   const [approvalError, setApprovalError] = useState<string | null>(null);
+  const [confirmSignOff, setConfirmSignOff] = useState(false);
 
   if (!bundle) {
     return (
@@ -247,7 +249,7 @@ export function ClientPortalView({
               <button
                 type="button"
                 disabled={approving}
-                onClick={() => void handleApprove()}
+                onClick={() => setConfirmSignOff(true)}
                 className="pressable inline-flex h-11 items-center gap-2 rounded-full bg-[#ff385c] px-6 text-[14px] font-medium text-white hover:bg-[#e00b41]"
               >
                 <FileCheck2 className="h-4 w-4" />
@@ -263,6 +265,27 @@ export function ClientPortalView({
           )}
         </section>
       )}
+
+      <ConfirmDialog
+        open={confirmSignOff}
+        title="Confirm Commercial Sign-Off?"
+        description="Recording your client sign-off notifies the design & procurement team to proceed with Purchase Order execution."
+        confirmLabel="Approve & Sign Off"
+        tone="success"
+        busy={approving}
+        details={[
+          { label: 'Client Portal', value: portal?.client_name || org.name },
+          {
+            label: 'Remarks',
+            value: note.trim() || 'Approved commercial recommendations for PO execution.',
+          },
+        ]}
+        onCancel={() => setConfirmSignOff(false)}
+        onConfirm={async () => {
+          await handleApprove();
+          setConfirmSignOff(false);
+        }}
+      />
     </div>
   );
 }

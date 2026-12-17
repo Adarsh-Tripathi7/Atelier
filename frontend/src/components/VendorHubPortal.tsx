@@ -24,6 +24,7 @@ import {
   uploadQuoteExcel,
 } from '../api';
 import { FileDropZone } from './FileDropZone';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface VendorHubPortalProps {
   orgId: string;
@@ -53,6 +54,8 @@ export function VendorHubPortal({
   // PO ack state
   const [ackNotes, setAckNotes] = useState<Record<string, string>>({});
   const [ackingId, setAckingId] = useState<string | null>(null);
+  const [confirmAckPo, setConfirmAckPo] = useState<PurchaseOrder | null>(null);
+  const [confirmSubmitBid, setConfirmSubmitBid] = useState(false);
 
   // Bidding form states
   const [rates, setRates] = useState<Record<string, string>>({});
@@ -97,6 +100,7 @@ export function VendorHubPortal({
     try {
       const updated = await acknowledgePurchaseOrder(po.id, vendorUser.id, ackNotes[po.id] || '');
       setPurchaseOrders((prev) => prev.map((p) => (p.id === po.id ? updated : p)));
+      setConfirmAckPo(null);
       setStatusMsg({
         type: 'ok',
         text: `Acknowledged ${po.po_number}. Studio Procurement has been notified.`,
@@ -210,8 +214,7 @@ export function VendorHubPortal({
     setRates(next);
   };
 
-  const handleSubmitBid = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const submitBidNow = async () => {
     if (!activeRfq || rfqClosedReason) return;
     const items = activeRfq.boq_items
       .map((it) => ({
@@ -223,6 +226,7 @@ export function VendorHubPortal({
       .filter((x) => x.unit_rate > 0);
 
     if (!items.length) {
+      setConfirmSubmitBid(false);
       setStatusMsg({ type: 'err', text: 'Enter a positive unit rate for at least one line item.' });
       return;
     }
@@ -237,6 +241,7 @@ export function VendorHubPortal({
         notes: notes.trim() || `Submitted via Vendor Portal by ${vendorUser.name}`,
         items,
       });
+      setConfirmSubmitBid(false);
       await loadRfqs();
       onQuoteSubmitted?.();
       setStatusMsg({
@@ -244,10 +249,22 @@ export function VendorHubPortal({
         text: `Bid submitted for ${activeRfq.rfq_code}. Rankings & Best Bid (L1) updated.`,
       });
     } catch (err) {
+      setConfirmSubmitBid(false);
       setStatusMsg({ type: 'err', text: (err as Error).message });
     } finally {
       setSubmitting(false);
     }
+  };
+
+  const handleSubmitBid = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeRfq || rfqClosedReason) return;
+    const hasPositive = activeRfq.boq_items.some((it) => Number(rates[it.id] || 0) > 0);
+    if (!hasPositive) {
+      setStatusMsg({ type: 'err', text: 'Enter a positive unit rate for at least one line item.' });
+      return;
+    }
+    setConfirmSubmitBid(true);
   };
 
   const handleExcelUpload = async (file: File) => {
@@ -502,7 +519,7 @@ export function VendorHubPortal({
                       <button
                         type="button"
                         disabled={ackingId === po.id}
-                        onClick={() => void handleAcknowledgePo(po)}
+                        onClick={() => setConfirmAckPo(po)}
                         className="pressable inline-flex h-10 items-center gap-2 rounded-full bg-[#1b6b46] px-5 text-[13px] font-medium text-white hover:opacity-90 disabled:opacity-50"
                       >
                         <CheckCircle2 className="h-4 w-4" />
@@ -846,7 +863,7 @@ export function VendorHubPortal({
 
               {/* Line-by-Line Bidding Form */}
               <form
-                onSubmit={(e) => void handleSubmitBid(e)}
+                onSubmit={handleSubmitBid}
                 className="rounded-2xl border border-[#e5e5e5] bg-white p-6 space-y-4"
               >
                 <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1006,6 +1023,59 @@ export function VendorHubPortal({
       </div>
         </>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmAckPo)}
+        title={confirmAckPo ? `Acknowledge ${confirmAckPo.po_number}?` : ''}
+        description="Once acknowledged, this Purchase Order and your quoted rates are locked for fulfillment, and the studio procurement team will be notified."
+        confirmLabel="Confirm & Acknowledge PO"
+        tone="success"
+        busy={Boolean(confirmAckPo && ackingId === confirmAckPo.id)}
+        details={
+          confirmAckPo
+            ? [
+                { label: 'Purchase Order', value: confirmAckPo.po_number },
+                { label: 'RFQ Reference', value: confirmAckPo.rfq_code },
+                { label: 'Grand Total (incl. GST)', value: formatCurrency(confirmAckPo.total_amount) },
+                {
+                  label: 'Confirmation Note',
+                  value: (ackNotes[confirmAckPo.id] || '').trim() || 'Order accepted & delivery schedule confirmed.',
+                },
+              ]
+            : undefined
+        }
+        onCancel={() => setConfirmAckPo(null)}
+        onConfirm={() => {
+          if (confirmAckPo) void handleAcknowledgePo(confirmAckPo);
+        }}
+      />
+
+      <ConfirmDialog
+        open={confirmSubmitBid}
+        title={activeRfq ? `Submit Bid for ${activeRfq.rfq_code}?` : ''}
+        description="Your quoted rates will be logged as an official quote revision and visible in the studio quote comparison matrix."
+        confirmLabel="Submit Binding Quote"
+        tone="primary"
+        busy={submitting}
+        details={
+          activeRfq
+            ? [
+                { label: 'RFQ Code', value: activeRfq.rfq_code },
+                {
+                  label: 'Quote Revision',
+                  value: `v${myLatestBid ? myLatestBid.version + 1 : 1}`,
+                },
+                {
+                  label: 'Items Priced',
+                  value: `${activeRfq.boq_items.filter((it) => Number(rates[it.id] || 0) > 0).length} / ${activeRfq.boq_items.length}`,
+                },
+                { label: 'Total Bid Value', value: formatCurrency(liveDraftTotal) },
+              ]
+            : undefined
+        }
+        onCancel={() => setConfirmSubmitBid(false)}
+        onConfirm={() => void submitBidNow()}
+      />
     </div>
   );
 }

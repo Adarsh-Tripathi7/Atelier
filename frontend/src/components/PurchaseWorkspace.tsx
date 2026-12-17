@@ -30,6 +30,7 @@ import {
   uploadQuoteExcel,
 } from '../api';
 import { FileDropZone } from './FileDropZone';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface PurchaseWorkspaceProps {
   bundle: ProjectBundle | null;
@@ -99,6 +100,7 @@ export function PurchaseWorkspace({
   const [replyVendorId, setReplyVendorId] = useState<string>('');
   const [replyChannel, setReplyChannel] = useState<QuoteChannel>('WhatsApp');
   const [uploadingReply, setUploadingReply] = useState(false);
+  const [pendingConfirm, setPendingConfirm] = useState<'award' | 'modify' | 'issue_rfq' | null>(null);
 
   // Latest quotes per vendor for activeRfq
   const latestQuotes: Quote[] = useMemo(() => {
@@ -243,8 +245,7 @@ export function PurchaseWorkspace({
     return sum;
   }, [rfqBoqItems, splitSelections, latestQuotes]);
 
-  const handleCreateRfq = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleCreateRfq = async () => {
     if (!project || !selectedPkgIds.length || !selectedVendorIds.length) return;
     setCreatingRfq(true);
     try {
@@ -257,6 +258,7 @@ export function PurchaseWorkspace({
       });
       onBundleUpdated(updated);
       setShowCreateRfq(false);
+      setPendingConfirm(null);
       setRfqTitle('');
       setSelectedPkgIds([]);
       setSelectedVendorIds([]);
@@ -319,6 +321,7 @@ export function PurchaseWorkspace({
       });
       onBundleUpdated(updated);
       setEditingAward(false);
+      setPendingConfirm(null);
       const issuedPos = (updated.purchase_orders || []).filter((p) => p.rfq_id === activeRfq.id);
       const poNums = issuedPos.map((p) => p.po_number).join(', ') || 'Purchase Order';
       setFeedback(`Issued ${poNums} to Vendor Portal. You will be notified when the vendor acknowledges.`);
@@ -387,7 +390,11 @@ export function PurchaseWorkspace({
         <motion.form
           initial={{ opacity: 0, y: -8 }}
           animate={{ opacity: 1, y: 0 }}
-          onSubmit={handleCreateRfq}
+          onSubmit={(e) => {
+            e.preventDefault();
+            if (!selectedPkgIds.length || !selectedVendorIds.length) return;
+            setPendingConfirm('issue_rfq');
+          }}
           className="rounded-2xl border border-[#141413] bg-white p-6 md:p-8 surface-float"
         >
           <div className="flex items-center justify-between border-b border-[#e5e5e5] pb-4">
@@ -1051,7 +1058,7 @@ export function PurchaseWorkspace({
                     {!hasAcknowledgedPo && (
                       <button
                         type="button"
-                        onClick={() => setEditingAward(true)}
+                        onClick={() => setPendingConfirm('modify')}
                         className="pressable inline-flex h-9 items-center rounded-full border border-[#c2c0b6] bg-white px-4 text-[12px] font-medium text-[#141413] hover:border-[#141413]"
                       >
                         Modify Selection
@@ -1091,7 +1098,7 @@ export function PurchaseWorkspace({
                       <button
                         type="button"
                         disabled={savingAward}
-                        onClick={handleSaveSelection}
+                        onClick={() => setPendingConfirm('award')}
                         className="pressable inline-flex h-11 items-center gap-2 rounded-full bg-[#ff385c] px-6 text-[14px] font-medium text-white hover:bg-[#e00b41] disabled:opacity-50"
                       >
                         <Award className="h-4 w-4" />
@@ -1246,6 +1253,65 @@ export function PurchaseWorkspace({
           No RFQs issued for this project yet. Click <strong>Create RFQ</strong> above.
         </div>
       )}
+
+      <ConfirmDialog
+        open={pendingConfirm === 'award'}
+        title="Confirm Vendor Selection & Issue PO?"
+        description="Official Purchase Order(s) will be generated and sent to the awarded vendor(s)' portal. Further quote revisions on this RFQ will be closed."
+        confirmLabel="Confirm & Issue Purchase Order"
+        tone="primary"
+        busy={savingAward}
+        details={
+          activeRfq
+            ? [
+                { label: 'RFQ Reference', value: activeRfq.rfq_code },
+                {
+                  label: 'Award Mode',
+                  value: awardMode === 'package' ? 'Per package' : 'Split per line',
+                },
+                {
+                  label: 'Selected Subtotal',
+                  value: formatCurrency(
+                    awardMode === 'package'
+                      ? latestQuotes.find((q) => q.id === pkgWinnerQuoteId)?.total_amount
+                      : splitTotal,
+                  ),
+                },
+              ]
+            : undefined
+        }
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => void handleSaveSelection()}
+      />
+
+      <ConfirmDialog
+        open={pendingConfirm === 'modify'}
+        title="Modify Issued Vendor Award?"
+        description="Re-opening selection lets you pick a different vendor before acknowledgement. Confirming a new winner will replace the previously issued Purchase Order."
+        confirmLabel="Unlock Selection"
+        tone="primary"
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => {
+          setEditingAward(true);
+          setPendingConfirm(null);
+        }}
+      />
+
+      <ConfirmDialog
+        open={pendingConfirm === 'issue_rfq'}
+        title="Issue RFQ to Selected Vendors?"
+        description="This will generate a unique RFQ tracking code and open bidding for the invited vendors until the due date."
+        confirmLabel="Issue RFQ Now"
+        tone="primary"
+        busy={creatingRfq}
+        details={[
+          { label: 'Packages Included', value: `${selectedPkgIds.length} package(s)` },
+          { label: 'Invited Vendors', value: `${selectedVendorIds.length} vendor(s)` },
+          { label: 'Response Due Date', value: dueDate },
+        ]}
+        onCancel={() => setPendingConfirm(null)}
+        onConfirm={() => void handleCreateRfq()}
+      />
     </div>
   );
 }

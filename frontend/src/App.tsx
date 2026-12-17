@@ -55,6 +55,7 @@ import { AtelierLogo } from './components/AtelierLogo';
 import { HeaderDropdown } from './components/HeaderDropdown';
 import { ThemeToggle } from './components/ThemeToggle';
 import { NotificationCenter, fireDesktopNotification } from './components/NotificationCenter';
+import { ConfirmDialog } from './components/ConfirmDialog';
 import { WorkflowOverview } from './components/WorkflowOverview';
 import { AdminWorkspace } from './components/AdminWorkspace';
 import { BoqStudio } from './components/BoqStudio';
@@ -190,6 +191,7 @@ export function App() {
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
   const [toastNotif, setToastNotif] = useState<AppNotification | null>(null);
   const [vendorPortalSubTab, setVendorPortalSubTab] = useState<'rfqs' | 'pos'>('rfqs');
+  const [confirmResetOpen, setConfirmResetOpen] = useState(false);
   const seenNotifIdsRef = useRef<Set<string>>(new Set());
   const notifBootstrappedRef = useRef(false);
   const activeProjectIdRef = useRef<string | undefined>(undefined);
@@ -840,7 +842,7 @@ export function App() {
             {engineMode === 'browser' && session.mode === 'super_admin' && (
               <button
                 type="button"
-                onClick={() => setData(resetBrowserDemo())}
+                onClick={() => setConfirmResetOpen(true)}
                 className="hidden text-[12px] font-medium text-[#6a6a6a] hover:text-[#1d1d1f] lg:inline-block"
               >
                 Reset
@@ -1286,6 +1288,20 @@ export function App() {
           </div>
         </div>
       )}
+
+      {/* Reset Demo Confirmation */}
+      <ConfirmDialog
+        open={confirmResetOpen}
+        title="Reset Browser Demo Data?"
+        description="This clears any local projects, BOQs, quotes, Purchase Orders, and notifications saved in this browser and restores the initial seed workspace."
+        confirmLabel="Reset All Data"
+        tone="danger"
+        onCancel={() => setConfirmResetOpen(false)}
+        onConfirm={() => {
+          setData(resetBrowserDemo());
+          setConfirmResetOpen(false);
+        }}
+      />
 
       {/* Anthropic Near-Black Editorial Footer */}
       <footer className="dark-band mt-auto bg-[#141413] text-[#ffffff]">

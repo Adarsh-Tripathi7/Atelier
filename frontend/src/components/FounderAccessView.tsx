@@ -23,6 +23,7 @@ import {
   founderProvisionClient,
   founderUpdateOrgAccess,
 } from '../api';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface FounderAccessViewProps {
   plans: PlanSpec[];
@@ -56,6 +57,7 @@ export function FounderAccessView({
   const [paymentRef, setPaymentRef] = useState('');
   const [provisioning, setProvisioning] = useState(false);
   const [err, setErr] = useState<string | null>(null);
+  const [confirmSuspendOrg, setConfirmSuspendOrg] = useState<FounderOrgSummary | null>(null);
 
   const notify = (msg: string) => {
     setToast(msg);
@@ -385,7 +387,7 @@ export function FounderAccessView({
                             <button
                               type="button"
                               disabled={busyId === o.id}
-                              onClick={() => void handleToggleAccess(o, false)}
+                              onClick={() => setConfirmSuspendOrg(o)}
                               className="pressable inline-flex items-center gap-1 rounded-full border border-[#c13515]/30 bg-[#fef2f2] px-3 py-1 text-[11.5px] font-medium text-[#c13515] hover:bg-[#fee2e2]"
                             >
                               <Lock className="h-3 w-3" />
@@ -651,6 +653,30 @@ export function FounderAccessView({
           </form>
         </div>
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmSuspendOrg)}
+        title={confirmSuspendOrg ? `Suspend ${confirmSuspendOrg.name}?` : ''}
+        description="Suspending this workspace immediately locks all team members and vendors out of mutations until access is re-granted."
+        confirmLabel="Suspend Workspace"
+        tone="danger"
+        busy={Boolean(confirmSuspendOrg && busyId === confirmSuspendOrg.id)}
+        details={
+          confirmSuspendOrg
+            ? [
+                { label: 'Organization', value: confirmSuspendOrg.name },
+                { label: 'Plan', value: confirmSuspendOrg.plan_id },
+              ]
+            : undefined
+        }
+        onCancel={() => setConfirmSuspendOrg(null)}
+        onConfirm={async () => {
+          if (confirmSuspendOrg) {
+            await handleToggleAccess(confirmSuspendOrg, false);
+            setConfirmSuspendOrg(null);
+          }
+        }}
+      />
     </div>
   );
 }
