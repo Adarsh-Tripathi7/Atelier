@@ -119,20 +119,30 @@ async function probeHealth(): Promise<boolean> {
     detectedBackend = false;
     return false;
   }
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), HAS_REMOTE_API ? 22000 : 1200);
-  try {
-    const res = await fetch(`${BASE}/health`, { signal: controller.signal });
-    const ct = res.headers.get('content-type') || '';
-    const ok = res.ok && ct.includes('application/json');
-    detectedBackend = ok ? true : HAS_REMOTE_API ? null : false;
-    return ok;
-  } catch {
-    detectedBackend = HAS_REMOTE_API ? null : false;
-    return false;
-  } finally {
-    clearTimeout(timer);
+  const attempts = HAS_REMOTE_API ? 2 : 1;
+  for (let i = 0; i < attempts; i++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), HAS_REMOTE_API ? 25000 : 1200);
+    try {
+      const res = await fetch(`${BASE}/health`, { signal: controller.signal });
+      const ct = res.headers.get('content-type') || '';
+      const ok = res.ok && ct.includes('application/json');
+      if (ok) {
+        detectedBackend = true;
+        return true;
+      }
+    } catch {
+      // retry once if remote API is waking from cold start
+    } finally {
+      clearTimeout(timer);
+    }
+    if (i < attempts - 1) {
+      await new Promise((r) => setTimeout(r, 1500));
+    }
   }
+  // Lock to browser engine for this session so reads & writes never split across localStorage and cloud DB
+  detectedBackend = false;
+  return false;
 }
 
 if (typeof window !== 'undefined' && HAS_REMOTE_API) {

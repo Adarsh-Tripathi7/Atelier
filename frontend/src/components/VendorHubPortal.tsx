@@ -250,7 +250,16 @@ export function VendorHubPortal({
       });
     } catch (err) {
       setConfirmSubmitBid(false);
-      setStatusMsg({ type: 'err', text: (err as Error).message });
+      const msg = (err as Error).message;
+      if (msg.includes('No RFQ matched')) {
+        void loadRfqs();
+        setStatusMsg({
+          type: 'err',
+          text: `${msg} — Live RFQ list refreshed (the cloud server may have restarted on a deploy). Please pick an active RFQ and submit again.`,
+        });
+      } else {
+        setStatusMsg({ type: 'err', text: msg });
+      }
     } finally {
       setSubmitting(false);
     }
